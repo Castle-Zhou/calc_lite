@@ -1,0 +1,55 @@
+cmake_minimum_required(VERSION 3.20)
+project(calc_lite LANGUAGES C)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type" FORCE)
+endif()
+
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+add_library(calc_core STATIC
+    src/util/error.c
+    src/util/str.c
+    src/num/calcnum.c
+    src/num/bigint.c
+    src/calc/lexer.c
+    src/calc/parser.c
+    src/calc/ast.c
+    src/calc.c
+)
+target_include_directories(calc_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+
+add_executable(calc src/main.c)
+target_link_libraries(calc PRIVATE calc_core)
+
+if(NOT WIN32)
+    target_link_libraries(calc_core PUBLIC m)
+endif()
+
+if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    foreach(tgt calc_core calc)
+        target_compile_options(${tgt} PRIVATE -Wall -Wextra)
+    endforeach()
+endif()
+
+# Single-file reference implementation, not built by default:
+#   cmake --build build --target calc_single
+add_executable(calc_single EXCLUDE_FROM_ALL calc_single.c)
+if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(calc_single PRIVATE -Wall -Wextra)
+endif()
+if(NOT WIN32)
+    target_link_libraries(calc_single PRIVATE m)
+endif()
+
+add_executable(calc_lite EXCLUDE_FROM_ALL calc_lite.c)
+if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(calc_lite PRIVATE -Wall -Wextra)
+endif()
+if(NOT WIN32)
+    target_link_libraries(calc_lite PRIVATE m)
+endif()
