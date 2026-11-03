@@ -35,7 +35,7 @@ ASTNode *buildAST(CSTNode *cstNode, CalcError *err) {
 
         ASTNode *node = newAtomNode(num, cstNode->pos, err);
         if (!node) {
-            free(num);
+            calcNumFree(num);
             setError(err, ERR_SYNTAX, cstNode->pos);
             return NULL;
         }
@@ -69,7 +69,7 @@ CalcNum *evaluate(ASTNode *curr, CalcError *err) {
     assert(curr);
 
     if (curr->arity == 0) {
-        return clone(curr->as.num, err);
+        return calcNumClone(curr->as.num, err);
     } else {
         CalcNum **nums = malloc(curr->arity * sizeof(CalcNum *));
         if (!nums) {
@@ -81,7 +81,7 @@ CalcNum *evaluate(ASTNode *curr, CalcError *err) {
             nums[i] = evaluate(curr->children[i], err);
             if (!nums[i]) {
                 for (int j = 0; j < i; j++) {
-                    free(nums[j]);
+                    calcNumFree(nums[j]);
                 }
                 free(nums);
                 return NULL;
@@ -94,7 +94,7 @@ CalcNum *evaluate(ASTNode *curr, CalcError *err) {
         }
 
         for (int i = 0; i < curr->arity; i++) {
-            free(nums[i]);
+            calcNumFree(nums[i]);
         }
         free(nums);
         return res;
@@ -146,7 +146,7 @@ void freeASTNode(ASTNode *node) {
     free(node->children);
 
     if (node->arity == 0) {
-        free(node->as.num);
+        calcNumFree(node->as.num);
     }
 
     free(node);

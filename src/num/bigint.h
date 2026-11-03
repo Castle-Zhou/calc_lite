@@ -20,10 +20,11 @@ typedef enum CompareResult {
     CMP_GT = 1,
 } CompareResult;
 
-// Invariant: capability == 0  <=>  limbs == &small (n is unused; value is in
-//            `small`, n == 0 or 1)
-//            capability != 0  =>  0 <= n <= capability, limbs is heap allocated
-//            n == 0  <=>  the value is zero, in either storage form
+// Invariant:
+//     capability == 0  <=>  limbs == &small
+//         where n is unused; value is in `small`, n == 0 or 1
+//     capability != 0  =>  0 <= n <= capability, limbs is heap allocated
+//     n == 0  <=>  the value is zero, in either storage form
 typedef struct BigInt {
     int       sign;
     size_t    n;

@@ -1,152 +1,128 @@
-#include <assert.h>
-#include <math.h>
-#include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
+#include <assert.h>
 
 #include <util/error.h>
+#include <num/rational.h>
 #include <num/calcnum.h>
 
-CalcNum *opAdd(CalcNum **nums, int arity, CalcError *err) {
-    assert(nums && arity > 0);
-
-    CalcNum *res = malloc(sizeof(CalcNum));
-    if (!res) {
-        setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
-        return NULL;
+// an operator needs at least one operand and every operand must be present.
+static int checkOperands(CalcNum **nums, int arity, CalcError *err) {
+    if (!nums || arity <= 0) {
+        setError(err, ERR_INVALID_ARITY, ERR_POS_UNKNOWN);
+        return 0;
     }
 
-    *res = 0;
     for (int i = 0; i < arity; i++) {
-        *res += *nums[i];
+        if (!nums[i]) {
+            setError(err, ERR_NO_OPERAND, ERR_POS_NONE);
+            return 0;
+        }
     }
+
+    return 1;
+}
+
+CalcNum *opAdd(CalcNum **nums, int arity, CalcError *err) {
+    if (!checkOperands(nums, arity, err)) return NULL;
+
+    CalcNum *res = calcNumClone(nums[0], err);
+    if (!res) return NULL;
+
+    for (int i = 1; i < arity; i++) {
+        CalcNum *t = rationalAdd(res, nums[i], err);
+        calcNumFree(res);
+        if (!t) return NULL;
+
+        res = t;
+    }
+
     return res;
 }
 
 CalcNum *opSub(CalcNum **nums, int arity, CalcError *err) {
-    assert(nums && arity > 0);
+    if (!checkOperands(nums, arity, err)) return NULL;
 
-    CalcNum *res = malloc(sizeof(CalcNum));
-    if (!res) {
-        setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
-        return NULL;
-    }
+    if (arity == 1) return rationalNeg(nums[0], err);
 
-    if (arity == 1) {
-        *res = -*nums[0];
-        return res;
-    }
+    CalcNum *res = calcNumClone(nums[0], err);
+    if (!res) return NULL;
 
-    *res = *nums[0];
     for (int i = 1; i < arity; i++) {
-        *res -= *nums[i];
+        CalcNum *t = rationalSub(res, nums[i], err);
+        calcNumFree(res);
+        if (!t) return NULL;
+
+        res = t;
     }
 
     return res;
 }
 
 CalcNum *opMul(CalcNum **nums, int arity, CalcError *err) {
-    assert(nums && arity > 0);
+    if (!checkOperands(nums, arity, err)) return NULL;
 
-    CalcNum *res = malloc(sizeof(CalcNum));
-    if (!res) {
-        setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
-        return NULL;
+    CalcNum *res = calcNumClone(nums[0], err);
+    if (!res) return NULL;
+
+    for (int i = 1; i < arity; i++) {
+        CalcNum *t = rationalMul(res, nums[i], err);
+        calcNumFree(res);
+        if (!t) return NULL;
+
+        res = t;
     }
 
-    *res = 1;
-    for (int i = 0; i < arity; i++) {
-        *res *= *nums[i];
-    }
     return res;
 }
 
 CalcNum *opDiv(CalcNum **nums, int arity, CalcError *err) {
-    assert(nums && arity > 0);
+    if (!checkOperands(nums, arity, err)) return NULL;
 
-    CalcNum *res = malloc(sizeof(CalcNum));
-    if (!res) {
-        setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
-        return NULL;
-    }
+    CalcNum *res = NULL;
 
     if (arity == 1) {
-        if (isZero(nums[0])) {
-            setError(err, ERR_DIV_BY_ZERO, ERR_POS_UNKNOWN);
-            goto fail;
-        }
-        
-        *res = 1.0 / *nums[0];
+        // 1/x, rationalDiv reports the division by zero.
+        CalcNum *one = rationalFromU32(1u, err);
+        if (!one) return NULL;
+
+        res = rationalDiv(one, nums[0], err);
+        calcNumFree(one);
         return res;
     }
 
-    *res = *nums[0];
+    res = calcNumClone(nums[0], err);
+    if (!res) return NULL;
+
     for (int i = 1; i < arity; i++) {
-        if (isZero(nums[i])) {
-            setError(err, ERR_DIV_BY_ZERO, ERR_POS_UNKNOWN);
-            goto fail;
-        }
+        CalcNum *t = rationalDiv(res, nums[i], err);
+        calcNumFree(res);
+        if (!t) return NULL;
 
-        *res /= *nums[i];
+        res = t;
     }
 
     return res;
-
-fail:
-    free(res);
-    return NULL;
 }
 
-CalcNum *clone(CalcNum *num, CalcError *err) {
+CalcNum *calcNumClone(const CalcNum *num, CalcError *err) {
     assert(num);
-
-    CalcNum *res = malloc(sizeof(CalcNum));
-    if (!res) {
-        setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
-        return NULL;
-    }
-
-    *res = *num;
-    return res;
+    return cloneRational(num, err);
 }
 
-int isZero(const CalcNum *num) {
-    assert(num);
+void calcNumFree(CalcNum *num) {
+    freeRational(num);
+}
 
-    return fabs(*num) < 1e-12;
+int calcNumIsZero(const CalcNum *num) {
+    assert(num);
+    return rationalIsZero(num);
 }
 
 CalcNum *parseFromStr(const char *s, CalcError *err) {
-    CalcNum *num = malloc(sizeof(CalcNum));
-    if (!num) {
-        setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
-        return NULL;
-    }
-
-    char *end = NULL;
-    *num = strtod(s, &end);
-    if (end == s || *end != '\0') {
-        free(num);
-        setError(err, ERR_SYNTAX, ERR_POS_UNKNOWN);
-        return NULL;
-    }
-
-    return num;
+    return rationalFromStr(s, err);
 }
 
-char *format(CalcNum *num, CalcError *err) {
+char *format(const CalcNum *num, CalcError *err) {
     assert(num);
-
-    char buf[128];
-    snprintf(buf, sizeof(buf), "%.15g", *num);
-
-    int n = strlen(buf);
-    char *s = malloc(n + 1);
-    if (!s) {
-        setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
-        return NULL;
-    }
-
-    memcpy(s, buf, n + 1);
-    return s;
+    return rationalToStr(num, err);
 }

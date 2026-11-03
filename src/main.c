@@ -27,7 +27,7 @@ static int runOnce(const char *input) {
     }
 
     char *s = format(res, &err);
-    free(res);
+    calcNumFree(res);
 
     if (s) {
         printf("%s\n", s);

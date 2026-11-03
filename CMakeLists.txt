@@ -16,6 +16,7 @@ add_library(calc_core STATIC
     src/util/str.c
     src/num/calcnum.c
     src/num/bigint.c
+    src/num/rational.c
     src/calc/lexer.c
     src/calc/parser.c
     src/calc/ast.c
