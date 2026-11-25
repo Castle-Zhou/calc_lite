@@ -181,7 +181,7 @@ static CSTNode *parsePrimary(Parser *parser, CalcError *err) {
         }
 
         if (peekToken(parser)->type != TK_RBRACKET) {
-            setError(err, ERR_SYNTAX, token->pos);
+            setError(err, ERR_SYNTAX, peekToken(parser)->pos);
             freeCSTNode(exprNode);
             return NULL;
         }

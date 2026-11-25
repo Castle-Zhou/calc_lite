@@ -71,7 +71,7 @@ int main(int argc, char **argv) {
             const char *p = line;
 
             // skip the void line.
-            while (*p && isspace(*p)) {
+            while (*p && isspace((unsigned char)*p)) {
                 p++;
             }
             if (!*p) continue;
