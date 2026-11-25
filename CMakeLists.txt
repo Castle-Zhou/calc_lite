@@ -1,6 +1,12 @@
 cmake_minimum_required(VERSION 3.20)
 project(calc_lite LANGUAGES C)
 
+option(CALC_SANITIZE "Build with AddressSanitizer and UBSan" OFF)
+if(CALC_SANITIZE AND CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=address,undefined)
+endif()
+
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
@@ -54,3 +60,21 @@ endif()
 if(NOT WIN32)
     target_link_libraries(calc_lite PRIVATE m)
 endif()
+
+# Tests: cmake --build build --target check  (or ctest --test-dir build)
+enable_testing()
+
+foreach(t test_bigint test_rational test_expr)
+    add_executable(${t} tests/${t}.c)
+    target_link_libraries(${t} PRIVATE calc_core)
+    target_include_directories(${t} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+    if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+        target_compile_options(${t} PRIVATE -g -Wall -Wextra)
+    endif()
+    add_test(NAME ${t} COMMAND ${t})
+endforeach()
+
+add_custom_target(check
+    COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure
+    DEPENDS test_bigint test_rational test_expr
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
