@@ -5,6 +5,7 @@
 #include <util/error.h>
 #include <util/str.h>
 #include <calc/lexer.h>
+#include <calc/ops.h>
 
 #define CALC_MAX_TOKENS 2048
 
@@ -25,19 +26,19 @@ LexerNode *lex(const char *expr, CalcError *err) {
             goto fail_cleanup;
         }
 
-        if (isspace(*p)) {
+        if (isspace((unsigned char)*p)) {
             p++;
             continue;
-        } else if (isdigit(*p)) {
+        } else if (isdigit((unsigned char)*p)) {
             const char *start = p;
 
-            while (isdigit(*p)) {
+            while (isdigit((unsigned char)*p)) {
                 p++;
             }
 
             if (*p == '.') {
                 p++;
-                while (isdigit(*p)) {
+                while (isdigit((unsigned char)*p)) {
                     p++;
                 }
             }
@@ -54,14 +55,14 @@ LexerNode *lex(const char *expr, CalcError *err) {
         } else if (*p == '.') {
             const char *start = p;
 
-            if (!isdigit(*(++p))) {
+            if (!isdigit((unsigned char)*(++p))) {
                 // single dot, syntax error.
                 p--;
                 setError(err, ERR_SYNTAX, p - expr);
                 goto fail_cleanup;
             }
 
-            while (isdigit(*p)) {
+            while (isdigit((unsigned char)*p)) {
                 p++;
             }
 
@@ -72,17 +73,6 @@ LexerNode *lex(const char *expr, CalcError *err) {
             if (!node.raw) goto memfail;
             strSliceCpy(start, p, node.raw);
 
-            nodes[length++] = node;
-            goto expand;
-        } else if (*p == '+' || *p == '-' || *p == '*' || *p == '/') {
-            LexerNode node;
-            node.pos = p - expr;
-            node.type = TK_OPERATOR;
-            node.raw = malloc(2 * sizeof(char));
-            if (!node.raw) goto memfail;
-            strSliceCpy(p, p + 1, node.raw);
-
-            p++;
             nodes[length++] = node;
             goto expand;
         } else if (*p == '(' || *p == ')') {
@@ -97,8 +87,24 @@ LexerNode *lex(const char *expr, CalcError *err) {
             nodes[length++] = node;
             goto expand;
         } else {
-            setError(err, ERR_INVALID_CHARACTER, p - expr);
-            goto fail_cleanup;
+            // operators come from the symbol table and match greedily, so a
+            // multi-character symbol needs no lexer change.
+            size_t len = opsMatch(p, NULL);
+            if (!len) {
+                setError(err, ERR_INVALID_CHARACTER, p - expr);
+                goto fail_cleanup;
+            }
+
+            LexerNode node;
+            node.pos = p - expr;
+            node.type = TK_OPERATOR;
+            node.raw = malloc((len + 1) * sizeof(char));
+            if (!node.raw) goto memfail;
+            strSliceCpy(p, p + len, node.raw);
+
+            p += len;
+            nodes[length++] = node;
+            goto expand;
         }
 
     expand:

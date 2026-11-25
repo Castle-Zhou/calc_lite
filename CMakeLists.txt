@@ -26,6 +26,7 @@ add_library(calc_core STATIC
     src/calc/lexer.c
     src/calc/parser.c
     src/calc/ast.c
+    src/calc/ops.c
     src/calc.c
 )
 target_include_directories(calc_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)

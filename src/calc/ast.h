@@ -3,11 +3,8 @@
 
 #include <util/error.h>
 #include <num/calcnum.h>
+#include <calc/ops.h>
 #include <calc/parser.h>
-
-// OpFn is a function pointer type.
-// it receive operands, arity and a out-err ptr.
-typedef CalcNum *(*OpFn)(CalcNum **nums, int arity, CalcError *err);
 
 typedef struct ASTNode {
     // as is a CalcNum* or a OpFn.

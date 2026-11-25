@@ -5,6 +5,7 @@
 #include <util/error.h>
 #include <util/str.h>
 #include <calc/lexer.h>
+#include <calc/ops.h>
 #include <calc/parser.h>
 
 typedef struct Parser {
@@ -12,22 +13,25 @@ typedef struct Parser {
     int index;
 } Parser;
 
-
-static CSTNode *newCSTNode(const LexerNode *token, int arity, CalcError *err) {
+static CSTNode *newCSTNode(const LexerNode *token, const OpDef *op, int arity, CalcError *err) {
     CSTNode *node = malloc(sizeof(CSTNode));
     if (!node) {
         setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
         return NULL;
     }
 
-    node->raw = strSliceDup(token->raw, token->raw + strlen(token->raw));
-    if (!node->raw) {
-        setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
-        free(node);
-        return NULL;
+    node->raw = NULL;
+    if (!op) {
+        node->raw = strSliceDup(token->raw, token->raw + strlen(token->raw));
+        if (!node->raw) {
+            setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
+            free(node);
+            return NULL;
+        }
     }
 
     node->pos = token->pos;
+    node->op = op;
     node->arity = arity;
     node->children = arity ? calloc(arity, sizeof(CSTNode *)) : NULL;
     if (arity && !node->children) {
@@ -50,17 +54,13 @@ static void consumeToken(Parser *parser) {
     }
 }
 
-static int isMatchOperator(LexerNode *token, const char *ops) {
-    return token->type == TK_OPERATOR && token->raw && strchr(ops, token->raw[0]);
-}
-
-// expr    := term  (('+'|'-') term ))*
-static CSTNode *parseExpr(Parser *parser, CalcError *err);
-// term    := unary (('*'|'/') unary))*
-static CSTNode *parseTerm(Parser *parser, CalcError *err);
-// unary   := ('+'|'-') unary | primary
+// Precedence climbing over the symbol table in ops.h:
+//   expr    := unary (infix expr)*, the infix priority and associativity
+//              decide where the right operand stops
+//   unary   := prefix expr | primary
+//   primary := number | '(' expr ')'
+static CSTNode *parseExpr(Parser *parser, int minPriority, CalcError *err);
 static CSTNode *parseUnary(Parser *parser, CalcError *err);
-// primary := number | '(' expr ')'
 static CSTNode *parsePrimary(Parser *parser, CalcError *err);
 
 void freeCSTNode(CSTNode *node) {
@@ -82,7 +82,7 @@ CSTNode *parse(LexerNode *tokens, CalcError *err) {
         .index  = 0,
     };
 
-    CSTNode *root = parseExpr(&parser, err);
+    CSTNode *root = parseExpr(&parser, 0, err);
     if (!root) {
         return NULL;
     }
@@ -96,58 +96,36 @@ CSTNode *parse(LexerNode *tokens, CalcError *err) {
     return root;
 }
 
-static CSTNode *parseExpr(Parser *parser, CalcError *err) {
-    CSTNode *acc = parseTerm(parser, err);
-    if (!acc) return NULL;
-
-    while (isMatchOperator(peekToken(parser), "+-")) {
-        LexerNode *opToken = peekToken(parser);
-        consumeToken(parser);
-
-        CSTNode *rhs = parseTerm(parser, err);
-        if (!rhs) {
-            freeCSTNode(acc);
-            return NULL;
-        }
-
-        CSTNode *node = newCSTNode(opToken, 2, err);
-        if (!node) {
-            freeCSTNode(acc);
-            freeCSTNode(rhs);
-            return NULL;
-        }
-
-        // left associate
-        node->children[0] = acc;
-        node->children[1] = rhs;
-        acc = node;
-    }
-
-    return acc;
-}
-
-static CSTNode *parseTerm(Parser *parser, CalcError *err) {
+static CSTNode *parseExpr(Parser *parser, int minPriority, CalcError *err) {
     CSTNode *acc = parseUnary(parser, err);
     if (!acc) return NULL;
 
-    while (isMatchOperator(peekToken(parser), "*/")) {
+    for (;;) {
         LexerNode *opToken = peekToken(parser);
+        if (opToken->type != TK_OPERATOR) break;
+
+        const OpDef *def = opsFind(opToken->raw, OP_FIXITY_INFIX);
+        if (!def || def->priority < minPriority) break;
+        assert(def->arity == 2);
+
         consumeToken(parser);
 
-        CSTNode *rhs = parseUnary(parser, err);
+        // a left-associative operator requires a strictly tighter right side,
+        // a right-associative one allows the same priority.
+        int         nextMin = def->assoc == OP_ASSOC_LEFT ? def->priority + 1 : def->priority;
+        CSTNode    *rhs     = parseExpr(parser, nextMin, err);
         if (!rhs) {
             freeCSTNode(acc);
             return NULL;
         }
 
-        CSTNode *node = newCSTNode(opToken, 2, err);
+        CSTNode *node = newCSTNode(opToken, def, def->arity, err);
         if (!node) {
             freeCSTNode(acc);
             freeCSTNode(rhs);
             return NULL;
         }
 
-        // left associate
         node->children[0] = acc;
         node->children[1] = rhs;
         acc = node;
@@ -158,22 +136,22 @@ static CSTNode *parseTerm(Parser *parser, CalcError *err) {
 
 static CSTNode *parseUnary(Parser *parser, CalcError *err) {
     LexerNode *token = peekToken(parser);
-
-    if (!isMatchOperator(token, "+-")) {
-        // not prefix + or -.
+    if (token->type != TK_OPERATOR) {
         return parsePrimary(parser, err);
     }
 
+    const OpDef *def = opsFind(token->raw, OP_FIXITY_PREFIX);
+    if (!def) {
+        return parsePrimary(parser, err);
+    }
+    assert(def->arity == 1);
+
     consumeToken(parser);
 
-    CSTNode *operand = parseUnary(parser, err);
+    CSTNode *operand = parseExpr(parser, def->priority, err);
     if (!operand) return NULL;
 
-    if (token->raw[0] == '+') {
-        return operand;
-    }
-
-    CSTNode *node = newCSTNode(token, 1, err);
+    CSTNode *node = newCSTNode(token, def, def->arity, err);
     if (!node) {
         freeCSTNode(operand);
         return NULL;
@@ -187,7 +165,7 @@ static CSTNode *parsePrimary(Parser *parser, CalcError *err) {
     LexerNode *token = peekToken(parser);
 
     if (token->type == TK_NUMBER) {
-        CSTNode *node = newCSTNode(token, 0, err);
+        CSTNode *node = newCSTNode(token, NULL, 0, err);
         if (!node) {
             return NULL;
         }
@@ -195,16 +173,15 @@ static CSTNode *parsePrimary(Parser *parser, CalcError *err) {
         consumeToken(parser);
         return node;
     } else if (token->type == TK_LBRACKET) {
-        int start = token->pos;
         consumeToken(parser);
 
-        CSTNode *exprNode = parseExpr(parser, err);
+        CSTNode *exprNode = parseExpr(parser, 0, err);
         if (!exprNode) {
             return NULL;
         }
 
         if (peekToken(parser)->type != TK_RBRACKET) {
-            setError(err, ERR_SYNTAX, start);
+            setError(err, ERR_SYNTAX, token->pos);
             freeCSTNode(exprNode);
             return NULL;
         }

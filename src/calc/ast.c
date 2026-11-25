@@ -9,20 +9,6 @@
 static ASTNode *newAtomNode(CalcNum *num, int pos, CalcError *err);
 static ASTNode *newOpNode(OpFn fn, int arity, int pos, CalcError *err);
 
-static OpFn opFromRaw(const char *raw) {
-    if (!raw || raw[1] != '\0') {
-        return NULL;
-    }
-    
-    switch (raw[0]) {
-    case '+': return opAdd;
-    case '-': return opSub;
-    case '*': return opMul;
-    case '/': return opDiv;
-    default:  return NULL;
-    }
-}
-
 ASTNode *buildAST(CSTNode *cstNode, CalcError *err) {
     assert(cstNode);
 
@@ -42,13 +28,8 @@ ASTNode *buildAST(CSTNode *cstNode, CalcError *err) {
 
         return node;
     } else {
-        OpFn fn = opFromRaw(cstNode->raw);
-        if (!fn) {
-            setError(err, ERR_SYNTAX, cstNode->pos);
-            return NULL;
-        }
-
-        ASTNode *node = newOpNode(fn, cstNode->arity, cstNode->pos, err);
+        assert(cstNode->op);
+        ASTNode *node = newOpNode(cstNode->op->fn, cstNode->arity, cstNode->pos, err);
         if (!node) {
             return NULL;
         }
