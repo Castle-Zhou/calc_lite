@@ -3,6 +3,8 @@
 // Precision:        f64, 1e-12
 // Author:           Zhou Chenyu
 // C standard:       C11
+// Note:             historical single-file reference, the maintained
+//                   implementation lives in src/.
 
 #include <stdio.h>
 #include <stdlib.h>

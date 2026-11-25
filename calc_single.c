@@ -3,6 +3,8 @@
 // Precision:        f64, 1e-12
 // Author:           Zhou Chenyu
 // C standard:       C11
+// Note:             historical single-file reference, the maintained
+//                   implementation lives in src/.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -226,7 +228,7 @@ int main(int argc, char **argv) {
             const char *p = line;
 
             // skip the void line.
-            while (*p && isspace(*p)) {
+            while (*p && isspace((unsigned char)*p)) {
                 p++;
             }
             if (!*p) continue;
@@ -447,19 +449,19 @@ LexerNode *lex(const char *expr, CalcError *err) {
             goto fail_cleanup;
         }
 
-        if (isspace(*p)) {
+        if (isspace((unsigned char)*p)) {
             p++;
             continue;
-        } else if (isdigit(*p)) {
+        } else if (isdigit((unsigned char)*p)) {
             const char *start = p;
 
-            while (isdigit(*p)) {
+            while (isdigit((unsigned char)*p)) {
                 p++;
             }
 
             if (*p == '.') {
                 p++;
-                while (isdigit(*p)) {
+                while (isdigit((unsigned char)*p)) {
                     p++;
                 }
             }
@@ -476,14 +478,14 @@ LexerNode *lex(const char *expr, CalcError *err) {
         } else if (*p == '.') {
             const char *start = p;
 
-            if (!isdigit(*(++p))) {
+            if (!isdigit((unsigned char)*(++p))) {
                 // single dot, syntax error.
                 p--;
                 setError(err, ERR_SYNTAX, p - expr);
                 goto fail_cleanup;
             }
 
-            while (isdigit(*p)) {
+            while (isdigit((unsigned char)*p)) {
                 p++;
             }
 
@@ -518,6 +520,9 @@ LexerNode *lex(const char *expr, CalcError *err) {
             p++;
             nodes[length++] = node;
             goto expand;
+        } else {
+            setError(err, ERR_INVALID_CHARACTER, p - expr);
+            goto fail_cleanup;
         }
 
     expand:
