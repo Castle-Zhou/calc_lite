@@ -8,6 +8,15 @@
 #include <calc.h>
 #include <num/bigint.h>
 
+/**
+ * Evaluate one expression, print the result on stdout and report a failure on
+ * stderr.
+ * @param input NUL-terminated expression to evaluate.
+ * @return 0 when the result was printed, 1 when evaluation or formatting
+ *     failed.
+ */
+static int runOnce(const char *input);
+
 static int runOnce(const char *input) {
     CalcError err = { .kind = ERR_NO_ERR, .pos = ERR_POS_UNKNOWN };
     CalcNum *res = calculate(input, &err);

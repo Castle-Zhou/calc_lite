@@ -5,10 +5,10 @@
 
 typedef enum TokenType {
     TK_NULL,
-    TK_NUMBER,   // (\d+(\.\d*)?|\.\d+)
-    TK_OPERATOR, // +-\*/
-    TK_LBRACKET, // \(
-    TK_RBRACKET, // \)
+    TK_NUMBER,   /**< (\d+(\.\d*)?|\.\d+) */
+    TK_OPERATOR, /**< one of +, -, *, / */
+    TK_LBRACKET, /**< "(" */
+    TK_RBRACKET, /**< ")" */
 } TokenType;
 
 typedef struct LexerNode {
@@ -17,7 +17,20 @@ typedef struct LexerNode {
     TokenType type;
 } LexerNode;
 
+/**
+ * Tokenize an expression.
+ * @param expr NUL-terminated expression; whitespace is skipped.
+ * @param err Receives the error; may be NULL.
+ * @return A heap-allocated token array terminated by a TK_NULL node, or NULL.
+ *     An unknown character fails with ERR_INVALID_CHARACTER, a lone '.' with
+ *     ERR_SYNTAX and exceeding the token limit with ERR_TOO_LONG.
+ */
 LexerNode *lex(const char *expr, CalcError *err);
+
+/**
+ * Free a token array returned by lex.
+ * @param nodes Token array; NULL is ignored.
+ */
 void freeLexerNode(LexerNode *nodes);
 
 #endif // CALC_LEXER_H

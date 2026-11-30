@@ -22,12 +22,22 @@ typedef struct CalcError {
     int pos;
 } CalcError;
 
-// get the error string of the spcific error kind.
+/**
+ * Get the message of an error kind.
+ * @param kind The error kind.
+ * @return A static string; the caller must not free it.
+ */
 const char *calcErrorStr(CalcErrorKind kind);
 
-// pos is -1(ERR_POS_NONE) stands that the error do not care the pos.
-// pos is -2(ERR_POS_UNKNOWN) stands that the error's causer do not know the pos,
-//        you should re-call this fn with the right pos later.
+/**
+ * Record an error, keeping the first one: the kind is only stored while err is
+ * still ERR_NO_ERR, and a position of ERR_POS_UNKNOWN is only refined by a
+ * later error of the same kind.
+ * @param err Error slot to fill; may be NULL.
+ * @param kind Error kind to record.
+ * @param pos Byte offset of the error, ERR_POS_NONE when the position does not
+ *     matter, or ERR_POS_UNKNOWN when the causer cannot tell the position yet.
+ */
 void setError(CalcError *err, CalcErrorKind kind, int pos);
 
 #endif // UTIL_ERROR_H

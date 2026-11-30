@@ -7,26 +7,44 @@
 #include <calc/parser.h>
 
 typedef struct ASTNode {
-    // as is a CalcNum* or a OpFn.
-    // when type is ATOM,     as is a CalcNum *.
-    // when type is OPERATOR, as is a OpFn.
+    /**
+     * Payload of the node: a value for an atom, an operator function for an
+     * operator.
+     */
     union {
         CalcNum *num;
         OpFn     op;
     } as;
-    // arity is the operator number of the node.
-    // when arity is 0,              this node is an atom.
-    // when arity is greater than 0, this node is an operator with the given number of children.
+    /**
+     * Number of children; 0 marks an atom, greater than 0 an operator.
+     */
     int arity;
-    // the length of this ASTNode* array is arity.
+    /** Child nodes; the array has arity elements. */
     struct ASTNode **children;
-    // the token's position.
+    /** Position of the token in the source expression. */
     int pos;
 } ASTNode;
 
+/**
+ * Convert a CST into an AST, parsing every atom into a value.
+ * @param cstNode Root of the CST; it stays owned by the caller.
+ * @param err Receives the error; may be NULL.
+ * @return The root node, or NULL.
+ */
 ASTNode *buildAST(CSTNode *cstNode, CalcError *err);
+
+/**
+ * Evaluate an AST subtree.
+ * @param curr Root of the subtree.
+ * @param err Receives the error; may be NULL.
+ * @return A fresh value, or NULL.
+ */
 CalcNum *evaluate(ASTNode *curr, CalcError *err);
 
+/**
+ * Free an AST subtree and the values it holds.
+ * @param node Root of the subtree; NULL is ignored.
+ */
 void freeASTNode(ASTNode *node);
 
 #endif // CALC_AST_H
