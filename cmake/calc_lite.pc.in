@@ -1,0 +1,10 @@
+prefix=${pcfiledir}/../..
+exec_prefix=${prefix}
+libdir=${prefix}/@CMAKE_INSTALL_LIBDIR@
+includedir=${prefix}/@CMAKE_INSTALL_INCLUDEDIR@/calc_lite
+
+Name: calc_lite
+Description: Exact rational calculator core
+Version: @PROJECT_VERSION@
+Libs: -L${libdir} -lcalc_core -lm
+Cflags: -I${includedir}

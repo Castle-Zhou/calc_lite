@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
-project(calc_lite LANGUAGES C)
+project(calc_lite VERSION 0.1.0 LANGUAGES C)
+
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
 
 option(CALC_SANITIZE "Build with AddressSanitizer and UBSan" OFF)
 if(CALC_SANITIZE AND CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
@@ -29,7 +32,9 @@ add_library(calc_core STATIC
     src/calc/ops.c
     src/calc.c
 )
-target_include_directories(calc_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_include_directories(calc_core PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/calc_lite>)
 
 add_library(calc_cli STATIC src/cli.c)
 target_link_libraries(calc_cli PUBLIC calc_core)
@@ -90,3 +95,42 @@ add_custom_target(check
     COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure
     DEPENDS test_bigint test_rational test_expr test_cli
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+
+# Install: libcalc_core, the calc executable, public headers under
+# include/calc_lite, and package metadata for pkg-config and find_package.
+install(TARGETS calc_core
+    EXPORT calc_liteTargets
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+
+install(TARGETS calc
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+
+install(FILES src/calc.h
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/calc_lite)
+install(DIRECTORY src/calc src/num src/util
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/calc_lite
+    FILES_MATCHING PATTERN "*.h")
+
+install(EXPORT calc_liteTargets
+    FILE calc_liteTargets.cmake
+    NAMESPACE calc_lite::
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/calc_lite)
+
+configure_package_config_file(
+    cmake/calc_liteConfig.cmake.in
+    ${CMAKE_CURRENT_BINARY_DIR}/calc_liteConfig.cmake
+    INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/calc_lite)
+write_basic_package_version_file(
+    ${CMAKE_CURRENT_BINARY_DIR}/calc_liteConfigVersion.cmake
+    VERSION ${PROJECT_VERSION}
+    COMPATIBILITY SameMajorVersion)
+install(FILES
+    ${CMAKE_CURRENT_BINARY_DIR}/calc_liteConfig.cmake
+    ${CMAKE_CURRENT_BINARY_DIR}/calc_liteConfigVersion.cmake
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/calc_lite)
+
+configure_file(cmake/calc_lite.pc.in ${CMAKE_CURRENT_BINARY_DIR}/calc_lite.pc @ONLY)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/calc_lite.pc
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig)
