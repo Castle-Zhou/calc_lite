@@ -31,15 +31,18 @@ add_library(calc_core STATIC
 )
 target_include_directories(calc_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
+add_library(calc_cli STATIC src/cli.c)
+target_link_libraries(calc_cli PUBLIC calc_core)
+
 add_executable(calc src/main.c)
-target_link_libraries(calc PRIVATE calc_core)
+target_link_libraries(calc PRIVATE calc_cli)
 
 if(NOT WIN32)
     target_link_libraries(calc_core PUBLIC m)
 endif()
 
 if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
-    foreach(tgt calc_core calc)
+    foreach(tgt calc_core calc_cli calc)
         target_compile_options(${tgt} PRIVATE -Wall -Wextra)
     endforeach()
 endif()
@@ -75,7 +78,15 @@ foreach(t test_bigint test_rational test_expr)
     add_test(NAME ${t} COMMAND ${t})
 endforeach()
 
+add_executable(test_cli tests/test_cli.c)
+target_link_libraries(test_cli PRIVATE calc_cli)
+target_include_directories(test_cli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(test_cli PRIVATE -g -Wall -Wextra)
+endif()
+add_test(NAME test_cli COMMAND test_cli)
+
 add_custom_target(check
     COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure
-    DEPENDS test_bigint test_rational test_expr
+    DEPENDS test_bigint test_rational test_expr test_cli
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

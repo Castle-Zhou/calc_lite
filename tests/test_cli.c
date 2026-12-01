@@ -1,0 +1,74 @@
+#include "test.h"
+
+#include <cli.h>
+
+static void readAll(FILE *stream, char *buf, size_t cap) {
+    fflush(stream);
+    rewind(stream);
+    size_t n = fread(buf, 1, cap - 1, stream);
+    buf[n] = '\0';
+}
+
+// run one expression against a pair of temp streams and read both back.
+static int runCaptured(const char *input, char *out, size_t outCap, char *err, size_t errCap) {
+    FILE *outStream = tmpfile();
+    FILE *errStream = tmpfile();
+    CHECK(outStream != NULL);
+    CHECK(errStream != NULL);
+    if (!outStream || !errStream) {
+        if (outStream) fclose(outStream);
+        if (errStream) fclose(errStream);
+        out[0] = '\0';
+        err[0] = '\0';
+        return -1;
+    }
+
+    int code = runOnce(input, outStream, errStream);
+    readAll(outStream, out, outCap);
+    readAll(errStream, err, errCap);
+    fclose(outStream);
+    fclose(errStream);
+    return code;
+}
+
+static void testSuccess(void) {
+    char out[256];
+    char err[256];
+
+    CHECK(runCaptured("1/3 + 1/6", out, sizeof out, err, sizeof err) == 0);
+    CHECK_STR(out, "0.5\n");
+    CHECK_STR(err, "");
+
+    CHECK(runCaptured("1/3", out, sizeof out, err, sizeof err) == 0);
+    CHECK_STR(out, "1/3\n");
+    CHECK_STR(err, "");
+}
+
+static void testErrorWithPosition(void) {
+    char out[256];
+    char err[256];
+
+    CHECK(runCaptured("1/0", out, sizeof out, err, sizeof err) == 1);
+    CHECK_STR(out, "");
+    CHECK_STR(err, "error at 1: division by zero\n |\t1/0\n |\t ^\n");
+
+    CHECK(runCaptured("1+", out, sizeof out, err, sizeof err) == 1);
+    CHECK_STR(out, "");
+    CHECK_STR(err, "error at 2: syntax error\n |\t1+\n |\t  ^\n");
+}
+
+static void testErrorWithoutPosition(void) {
+    char out[256];
+    char err[256];
+
+    CHECK(runCaptured(NULL, out, sizeof out, err, sizeof err) == 1);
+    CHECK_STR(out, "");
+    CHECK_STR(err, "error: no operand\n");
+}
+
+int main(void) {
+    testSuccess();
+    testErrorWithPosition();
+    testErrorWithoutPosition();
+    return calcTestReport("test_cli");
+}
