@@ -6,45 +6,36 @@
 #include <num/calcnum.h>
 #include <calc/ops.h>
 
-typedef struct ASTNode {
-    /**
-     * Payload of the node: a value for an atom, an operator function for an
-     * operator.
-     */
-    union {
-        CalcNum *num;
-        OpFn     op;
-    } as;
-    /**
-     * Number of children; 0 marks an atom, greater than 0 an operator.
-     */
-    int arity;
-    /** Child nodes; the array has arity elements. */
-    struct ASTNode **children;
-    /** Position of the token in the source expression. */
-    int pos;
-} ASTNode;
+/**
+ * Payload of an abstract syntax tree node.
+ */
+typedef struct ASTData {
+    /** Atom value; non-NULL when the node has no children. */
+    CalcNum *num;
+    /** Operator function; non-NULL when the node has children. */
+    OpFn op;
+} ASTData;
 
 /**
- * Convert a CST into an AST, parsing every atom into a value.
+ * Convert a CST into an AST.
  * @param cst Root of the CST; it stays owned by the caller.
  * @param err Receives the error; may be NULL.
- * @return The root node, or NULL.
+ * @return The root tree, or NULL.
  */
-ASTNode *buildAST(const Tree *cst, CalcError *err);
+Tree *buildAST(const Tree *cst, CalcError *err);
 
 /**
  * Evaluate an AST subtree.
- * @param curr Root of the subtree.
+ * @param ast Root of the subtree.
  * @param err Receives the error; may be NULL.
  * @return A fresh value, or NULL.
  */
-CalcNum *evaluate(ASTNode *curr, CalcError *err);
+CalcNum *evaluate(const Tree *ast, CalcError *err);
 
 /**
- * Free an AST subtree and the values it holds.
- * @param node Root of the subtree; NULL is ignored.
+ * Free an AST and the values it holds.
+ * @param tree Root of the AST; NULL is ignored.
  */
-void freeASTNode(ASTNode *node);
+void freeAST(Tree *tree);
 
 #endif // CALC_AST_H

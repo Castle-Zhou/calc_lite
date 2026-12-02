@@ -28,13 +28,13 @@ CalcNum *calculate(const char *expr, CalcError *err) {
         return NULL;
     }
 
-    ASTNode *astHead = buildAST(cstHead, err);
+    Tree *astHead = buildAST(cstHead, err);
     freeCST(cstHead);
     if (!astHead) {
         return NULL;
     }
 
     CalcNum *res = evaluate(astHead, err);
-    freeASTNode(astHead);
+    freeAST(astHead);
     return res;
 }
