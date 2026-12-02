@@ -130,11 +130,39 @@ static void testOwnership(void) {
     }
 }
 
+static void checkErrorClass(CalcErrorKind kind, CalcErrorClass want) {
+    CalcErrorClass got = calcErrorClass(kind);
+    if (got != want) {
+        fprintf(stderr, "  error %d: class %d, want %d\n", (int)kind, (int)got,
+                (int)want);
+        CHECK(0);
+    }
+
+    // the numeric code lives in the hundred that matches its class
+    if (want != ERR_CLASS_NONE) {
+        CHECK((int)kind / 100 == (int)want);
+    }
+}
+
+static void testErrorClasses(void) {
+    checkErrorClass(ERR_NO_ERR, ERR_CLASS_NONE);
+    checkErrorClass(ERR_INVALID_CHARACTER, ERR_CLASS_INPUT);
+    checkErrorClass(ERR_SYNTAX, ERR_CLASS_INPUT);
+    checkErrorClass(ERR_TOO_LONG, ERR_CLASS_INPUT);
+    checkErrorClass(ERR_NO_OPERAND, ERR_CLASS_INPUT);
+    checkErrorClass(ERR_DIV_BY_ZERO, ERR_CLASS_CALC);
+    checkErrorClass(ERR_UNDEFINED, ERR_CLASS_CALC);
+    checkErrorClass(ERR_OVERFLOW, ERR_CLASS_CALC);
+    checkErrorClass(ERR_OUT_OF_MEMORY, ERR_CLASS_RUNTIME);
+    checkErrorClass(ERR_INVALID_ARITY, ERR_CLASS_RUNTIME);
+}
+
 int main(void) {
     testIntegers();
     testExactFractions();
     testDecimals();
     testErrors();
+    testErrorClasses();
     testOwnership();
     return calcTestReport("test_expr");
 }

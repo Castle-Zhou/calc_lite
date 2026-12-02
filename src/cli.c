@@ -6,7 +6,21 @@
 #include <calc.h>
 #include <cli.h>
 
-int runOnce(const char *input, FILE *out, FILE *errStream) {
+static RunStatus statusFor(CalcErrorKind kind) {
+    switch (calcErrorClass(kind)) {
+    case ERR_CLASS_INPUT:
+        return RUN_INPUT_ERROR;
+    case ERR_CLASS_CALC:
+        return RUN_CALC_ERROR;
+    case ERR_CLASS_RUNTIME:
+        return RUN_RUNTIME_ERROR;
+    case ERR_CLASS_NONE:
+    default:
+        return RUN_UNKNOWN_ERROR;
+    }
+}
+
+RunStatus runOnce(const char *input, FILE *out, FILE *errStream) {
     CalcError err = { .kind = ERR_NO_ERR, .pos = ERR_POS_UNKNOWN };
     CalcNum *res = calculate(input, &err);
     if (!res) {
@@ -21,7 +35,7 @@ int runOnce(const char *input, FILE *out, FILE *errStream) {
         } else {
             fprintf(errStream, "error: %s\n", calcErrorStr(err.kind));
         }
-        return 1;
+        return statusFor(err.kind);
     }
 
     char *s = format(res, &err);
@@ -31,9 +45,9 @@ int runOnce(const char *input, FILE *out, FILE *errStream) {
         fprintf(out, "%s\n", s);
     } else {
         fprintf(errStream, "error: %s\n", calcErrorStr(err.kind));
-        return 1;
+        return statusFor(err.kind);
     }
 
     free(s);
-    return 0;
+    return RUN_OK;
 }

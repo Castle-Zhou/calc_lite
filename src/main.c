@@ -8,10 +8,10 @@
 int main(int argc, char **argv) {
     if (argc > 1) {
         for (int i = 1; i < argc; i++) {
-            int code = runOnce(argv[i], stdout, stderr);
-            if (code == 1) {
+            RunStatus code = runOnce(argv[i], stdout, stderr);
+            if (code != RUN_OK) {
                 fprintf(stderr, "at argument #%d\n", i);
-                return 1;
+                return code;
             }
         }
         return 0;
@@ -20,7 +20,7 @@ int main(int argc, char **argv) {
         int interactive = isatty(STDIN_FILENO);
         char *line = NULL;
         size_t bufsize = 0;
-        int code = 0;
+        RunStatus code = RUN_OK;
 
         for (;;) {
             if (interactive) {

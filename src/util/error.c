@@ -16,6 +16,26 @@ const char *calcErrorStr(CalcErrorKind kind) {
     }
 }
 
+CalcErrorClass calcErrorClass(CalcErrorKind kind) {
+    switch (kind) {
+    case ERR_INVALID_CHARACTER:
+    case ERR_SYNTAX:
+    case ERR_TOO_LONG:
+    case ERR_NO_OPERAND:
+        return ERR_CLASS_INPUT;
+    case ERR_DIV_BY_ZERO:
+    case ERR_UNDEFINED:
+    case ERR_OVERFLOW:
+        return ERR_CLASS_CALC;
+    case ERR_OUT_OF_MEMORY:
+    case ERR_INVALID_ARITY:
+        return ERR_CLASS_RUNTIME;
+    case ERR_NO_ERR:
+    default:
+        return ERR_CLASS_NONE;
+    }
+}
+
 void setError(CalcError *err, CalcErrorKind kind, int pos) {
     if (err) {
         if (err->kind == ERR_NO_ERR) {
