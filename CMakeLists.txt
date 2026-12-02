@@ -23,6 +23,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 add_library(calc_core STATIC
     src/util/error.c
     src/util/str.c
+    src/util/tree.c
     src/num/calcnum.c
     src/num/bigint.c
     src/num/rational.c
@@ -73,7 +74,7 @@ endif()
 # Tests: cmake --build build --target check  (or ctest --test-dir build)
 enable_testing()
 
-foreach(t test_bigint test_rational test_expr)
+foreach(t test_bigint test_rational test_expr test_tree)
     add_executable(${t} tests/${t}.c)
     target_link_libraries(${t} PRIVATE calc_core)
     target_include_directories(${t} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
@@ -93,7 +94,7 @@ add_test(NAME test_cli COMMAND test_cli)
 
 add_custom_target(check
     COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure
-    DEPENDS test_bigint test_rational test_expr test_cli
+    DEPENDS test_bigint test_rational test_expr test_cli test_tree
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 
 # Install: libcalc_core, the calc executable, public headers under
