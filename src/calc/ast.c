@@ -9,33 +9,37 @@
 static ASTNode *newAtomNode(CalcNum *num, int pos, CalcError *err);
 static ASTNode *newOpNode(OpFn fn, int arity, int pos, CalcError *err);
 
-ASTNode *buildAST(CSTNode *cstNode, CalcError *err) {
-    assert(cstNode);
+ASTNode *buildAST(const Tree *cst, CalcError *err) {
+    assert(cst);
 
-    if (cstNode->arity == 0) {
-        CalcNum *num = parseFromStr(cstNode->raw, err);
+    CSTData *data = treePayload(cst);
+    int      arity = treeArity(cst);
+    int      pos   = treePos(cst);
+
+    if (arity == 0) {
+        CalcNum *num = parseFromStr(data->raw, err);
         if (!num) {
-            setError(err, err->kind, cstNode->pos);
+            setError(err, err->kind, pos);
             return NULL;
         }
 
-        ASTNode *node = newAtomNode(num, cstNode->pos, err);
+        ASTNode *node = newAtomNode(num, pos, err);
         if (!node) {
             calcNumFree(num);
-            setError(err, ERR_SYNTAX, cstNode->pos);
+            setError(err, ERR_SYNTAX, pos);
             return NULL;
         }
 
         return node;
     } else {
-        assert(cstNode->op);
-        ASTNode *node = newOpNode(cstNode->op->fn, cstNode->arity, cstNode->pos, err);
+        assert(data->op);
+        ASTNode *node = newOpNode(data->op->fn, arity, pos, err);
         if (!node) {
             return NULL;
         }
 
-        for (int i = 0; i < cstNode->arity; i++) {
-            node->children[i] = buildAST(cstNode->children[i], err);
+        for (int i = 0; i < arity; i++) {
+            node->children[i] = buildAST(treeChild(cst, i), err);
             if (!node->children[i]) {
                 freeASTNode(node);
                 return NULL;

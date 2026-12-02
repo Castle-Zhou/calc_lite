@@ -2,9 +2,9 @@
 #define CALC_AST_H
 
 #include <util/error.h>
+#include <util/tree.h>
 #include <num/calcnum.h>
 #include <calc/ops.h>
-#include <calc/parser.h>
 
 typedef struct ASTNode {
     /**
@@ -27,11 +27,11 @@ typedef struct ASTNode {
 
 /**
  * Convert a CST into an AST, parsing every atom into a value.
- * @param cstNode Root of the CST; it stays owned by the caller.
+ * @param cst Root of the CST; it stays owned by the caller.
  * @param err Receives the error; may be NULL.
  * @return The root node, or NULL.
  */
-ASTNode *buildAST(CSTNode *cstNode, CalcError *err);
+ASTNode *buildAST(const Tree *cst, CalcError *err);
 
 /**
  * Evaluate an AST subtree.

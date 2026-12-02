@@ -22,14 +22,14 @@ CalcNum *calculate(const char *expr, CalcError *err) {
         return NULL;
     }
 
-    CSTNode *cstHead = parse(lexNodes, err);
+    Tree *cstHead = parse(lexNodes, err);
     freeLexerNode(lexNodes);
     if (!cstHead) {
         return NULL;
     }
 
     ASTNode *astHead = buildAST(cstHead, err);
-    freeCSTNode(cstHead);
+    freeCST(cstHead);
     if (!astHead) {
         return NULL;
     }
