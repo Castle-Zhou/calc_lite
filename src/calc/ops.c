@@ -1,6 +1,7 @@
 #include <string.h>
 
 #include <calc/ops.h>
+#include <util/debug.h>
 
 // The single source of truth for operator spelling, precedence and evaluation.
 // The lexer and the parser learn every operator from this table, so supporting
@@ -18,6 +19,7 @@ static const OpDef opTable[] = {
 #define OP_TABLE_LEN (sizeof(opTable) / sizeof(opTable[0]))
 
 const OpDef *opsFind(const char *raw, OpFixity fixity) {
+    TRACE_IN();
     if (!raw) return NULL;
 
     for (size_t i = 0; i < OP_TABLE_LEN; i++) {
@@ -30,6 +32,7 @@ const OpDef *opsFind(const char *raw, OpFixity fixity) {
 }
 
 size_t opsMatch(const char *s, const OpDef **out) {
+    TRACE_IN();
     size_t best = 0;
     if (out) *out = NULL;
 

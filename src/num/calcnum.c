@@ -4,9 +4,11 @@
 #include <util/error.h>
 #include <num/rational.h>
 #include <num/calcnum.h>
+#include <util/debug.h>
 
 // an operator needs at least one operand and every operand must be present.
 static int checkOperands(CalcNum **nums, int arity, CalcError *err) {
+    TRACE_IN();
     if (!nums || arity <= 0) {
         setError(err, ERR_INVALID_ARITY, ERR_POS_UNKNOWN);
         return 0;
@@ -23,6 +25,8 @@ static int checkOperands(CalcNum **nums, int arity, CalcError *err) {
 }
 
 CalcNum *opAdd(CalcNum **nums, int arity, CalcError *err) {
+    TRACE_IN();
+    TRACE_VALUES("arity=%d", arity);
     if (!checkOperands(nums, arity, err)) return NULL;
 
     CalcNum *res = calcNumClone(nums[0], err);
@@ -40,6 +44,8 @@ CalcNum *opAdd(CalcNum **nums, int arity, CalcError *err) {
 }
 
 CalcNum *opSub(CalcNum **nums, int arity, CalcError *err) {
+    TRACE_IN();
+    TRACE_VALUES("arity=%d", arity);
     if (!checkOperands(nums, arity, err)) return NULL;
 
     if (arity == 1) return rationalNeg(nums[0], err);
@@ -59,6 +65,8 @@ CalcNum *opSub(CalcNum **nums, int arity, CalcError *err) {
 }
 
 CalcNum *opMul(CalcNum **nums, int arity, CalcError *err) {
+    TRACE_IN();
+    TRACE_VALUES("arity=%d", arity);
     if (!checkOperands(nums, arity, err)) return NULL;
 
     CalcNum *res = calcNumClone(nums[0], err);
@@ -76,6 +84,8 @@ CalcNum *opMul(CalcNum **nums, int arity, CalcError *err) {
 }
 
 CalcNum *opDiv(CalcNum **nums, int arity, CalcError *err) {
+    TRACE_IN();
+    TRACE_VALUES("arity=%d", arity);
     if (!checkOperands(nums, arity, err)) return NULL;
 
     CalcNum *res = NULL;
@@ -105,24 +115,29 @@ CalcNum *opDiv(CalcNum **nums, int arity, CalcError *err) {
 }
 
 CalcNum *calcNumClone(const CalcNum *num, CalcError *err) {
+    TRACE_IN();
     assert(num);
     return cloneRational(num, err);
 }
 
 void calcNumFree(CalcNum *num) {
+    TRACE_IN();
     freeRational(num);
 }
 
 int calcNumIsZero(const CalcNum *num) {
+    TRACE_IN();
     assert(num);
     return rationalIsZero(num);
 }
 
 CalcNum *parseFromStr(const char *s, CalcError *err) {
+    TRACE_IN();
     return rationalFromStr(s, err);
 }
 
 char *format(const CalcNum *num, CalcError *err) {
+    TRACE_IN();
     assert(num);
     return rationalToStr(num, err);
 }

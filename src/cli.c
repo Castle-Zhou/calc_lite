@@ -5,8 +5,10 @@
 #include <num/calcnum.h>
 #include <calc.h>
 #include <cli.h>
+#include <util/debug.h>
 
 static RunStatus statusFor(CalcErrorKind kind) {
+    TRACE_IN();
     switch (calcErrorClass(kind)) {
     case ERR_CLASS_INPUT:
         return RUN_INPUT_ERROR;
@@ -21,6 +23,8 @@ static RunStatus statusFor(CalcErrorKind kind) {
 }
 
 RunStatus runOnce(const char *input, FILE *out, FILE *errStream) {
+    TRACE_IN();
+    TRACE_VALUES("input=%s", input ? input : "(null)");
     CalcError err = { .kind = ERR_NO_ERR, .pos = ERR_POS_UNKNOWN };
     CalcNum *res = calculate(input, &err);
     if (!res) {

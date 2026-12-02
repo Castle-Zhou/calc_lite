@@ -1,6 +1,8 @@
 #include <util/error.h>
+#include <util/debug.h>
 
 const char *calcErrorStr(CalcErrorKind kind) {
+    TRACE_IN();
     switch (kind) {
     case ERR_NO_ERR:            return "no error";
     case ERR_DIV_BY_ZERO:       return "division by zero";
@@ -17,6 +19,7 @@ const char *calcErrorStr(CalcErrorKind kind) {
 }
 
 CalcErrorClass calcErrorClass(CalcErrorKind kind) {
+    TRACE_IN();
     switch (kind) {
     case ERR_INVALID_CHARACTER:
     case ERR_SYNTAX:
@@ -37,6 +40,8 @@ CalcErrorClass calcErrorClass(CalcErrorKind kind) {
 }
 
 void setError(CalcError *err, CalcErrorKind kind, int pos) {
+    TRACE_IN();
+    TRACE_VALUES("kind=%d pos=%d", (int)kind, pos);
     if (err) {
         if (err->kind == ERR_NO_ERR) {
             err->kind = kind;

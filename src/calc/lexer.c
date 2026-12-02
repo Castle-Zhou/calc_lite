@@ -6,10 +6,13 @@
 #include <util/str.h>
 #include <calc/lexer.h>
 #include <calc/ops.h>
+#include <util/debug.h>
 
 #define CALC_MAX_TOKENS 2048
 
 LexerNode *lex(const char *expr, CalcError *err) {
+    TRACE_IN();
+    TRACE_VALUES("expr=%s", expr ? expr : "(null)");
     assert(expr);
 
     // dynamic array.
@@ -137,6 +140,7 @@ LexerNode *lex(const char *expr, CalcError *err) {
 }
 
 void freeLexerNode(LexerNode *nodes) {
+    TRACE_IN();
     if (!nodes) return;
 
     for (LexerNode *p = nodes; p->type != TK_NULL; p++) {

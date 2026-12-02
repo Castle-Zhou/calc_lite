@@ -1,6 +1,7 @@
 #include <num/rational.h>
 #include <num/bigint.h>
 #include <util/error.h>
+#include <util/debug.h>
 
 #include <stdlib.h>
 #include <string.h>
@@ -13,6 +14,7 @@
     } while (0)                   \
 
 Rational *rationalAdd(const Rational *l, const Rational *r, CalcError *err) {
+    TRACE_IN();
     assert(l && r);
 
     BigInt *g     = NULL;
@@ -52,6 +54,7 @@ cleanup:
 }
 
 Rational *rationalSub(const Rational *l, const Rational *r, CalcError *err) {
+    TRACE_IN();
     assert(l && r);
 
     BigInt *g     = NULL;
@@ -91,6 +94,7 @@ cleanup:
 }
 
 Rational *rationalMul(const Rational *l, const Rational *r, CalcError *err) {
+    TRACE_IN();
     assert(l && r);
 
     BigInt *g1    = NULL;
@@ -133,6 +137,7 @@ cleanup:
 }
 
 Rational *rationalDiv(const Rational *l, const Rational *r, CalcError *err) {
+    TRACE_IN();
     assert(l && r);
 
     if (bigIntIsZero(r->p)) {
@@ -180,6 +185,7 @@ cleanup:
 }
 
 Rational *cloneRational(const Rational *x, CalcError *err) {
+    TRACE_IN();
     assert(x);
 
     Rational *res = malloc(sizeof(Rational));
@@ -208,6 +214,7 @@ Rational *cloneRational(const Rational *x, CalcError *err) {
 }
 
 void freeRational(Rational *x) {
+    TRACE_IN();
     if (!x) return;
     freeBigInt(x->p);
     freeBigInt(x->q);
@@ -215,6 +222,7 @@ void freeRational(Rational *x) {
 }
 
 Rational *rationalNeg(const Rational *x, CalcError *err) {
+    TRACE_IN();
     assert(x);
 
     BigInt *p = bigIntNeg(x->p, err);
@@ -226,6 +234,7 @@ Rational *rationalNeg(const Rational *x, CalcError *err) {
 }
 
 Rational *rationalAbs(const Rational *x, CalcError *err) {
+    TRACE_IN();
     assert(x);
 
     BigInt *p = bigIntAbs(x->p, err);
@@ -240,6 +249,7 @@ Rational *rationalAbs(const Rational *x, CalcError *err) {
 // result needs no flipping. CMP_EQ is returned with err set when a product
 // cannot be computed, so the caller must check err.
 CompareResult rationalCmp(const Rational *l, const Rational *r, CalcError *err) {
+    TRACE_IN();
     assert(l && r);
 
     // different signs decide without any multiplication.
@@ -268,21 +278,26 @@ cleanup:
 }
 
 int rationalIsZero(const Rational *x) {
+    TRACE_IN();
     assert(x);
     return bigIntIsZero(x->p);
 }
 
 int rationalIsInteger(const Rational *x) {
+    TRACE_IN();
     assert(x);
     return x->q == NULL;
 }
 
 Rational *rationalFromBigInt(const BigInt *x, CalcError *err) {
+    TRACE_IN();
     assert(x);
     return rationalFrom(x, NULL, err);
 }
 
 Rational *rationalFromI32(int32_t x, CalcError *err) {
+    TRACE_IN();
+    TRACE_VALUES("x=%d", x);
     BigInt *p = bigIntFromI32(x, err);
     if (!p) return NULL;
 
@@ -299,6 +314,8 @@ Rational *rationalFromI32(int32_t x, CalcError *err) {
 }
 
 Rational *rationalFromU32(uint32_t x, CalcError *err) {
+    TRACE_IN();
+    TRACE_VALUES("x=%u", x);
     BigInt *p = bigIntFromU32(x, err);
     if (!p) return NULL;
 
@@ -315,6 +332,7 @@ Rational *rationalFromU32(uint32_t x, CalcError *err) {
 }
 
 Rational *rationalFrom(const BigInt *p, const BigInt *q, CalcError *err) {
+    TRACE_IN();
     assert(p); // p should never be NULL.
 
     BigInt *resp = NULL;
@@ -366,6 +384,7 @@ Rational *rationalFrom(const BigInt *p, const BigInt *q, CalcError *err) {
 
 // "p/q"
 static char *fractionToStr(const Rational *x, CalcError *err) {
+    TRACE_IN();
     assert(x && x->q);
 
     char *sp = bigIntToStr(x->p, err);
@@ -399,6 +418,7 @@ static char *fractionToStr(const Rational *x, CalcError *err) {
 
 // insert a decimal point k digits from the right of |num|, k > 0.
 static char *scaledToDecimalStr(const BigInt *num, int k, CalcError *err) {
+    TRACE_IN();
     assert(num && k > 0);
 
     char *digits = bigIntToStr(num, err);
@@ -439,6 +459,8 @@ static char *scaledToDecimalStr(const BigInt *num, int k, CalcError *err) {
 }
 
 Rational *rationalFromStr(const char *s, CalcError *err) {
+    TRACE_IN();
+    TRACE_VALUES("s=%s", s ? s : "(null)");
     if (!s || !*s) {
         setError(err, ERR_SYNTAX, ERR_POS_UNKNOWN);
         return NULL;
@@ -514,6 +536,7 @@ cleanup:
 // a denominator made of 2 and 5 only gives a finite decimal, anything else is
 // printed as a fraction.
 char *rationalToStr(const Rational *x, CalcError *err) {
+    TRACE_IN();
     assert(x);
 
     if (!x->q) return bigIntToStr(x->p, err);

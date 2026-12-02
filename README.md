@@ -14,6 +14,16 @@ ctest --test-dir build --output-on-failure
 
 测试分为大整数、有理数、表达式求值、命令行输出四个目标。
 
+打开调试模式后，每个函数的进入和退出会打印到 stderr，部分函数还会带上标量参数：
+
+```bash
+cmake -S . -B build-debug -DCALC_DEBUG=ON
+cmake --build build-debug
+./build-debug/calc "1+1"
+```
+
+正常构建不受影响，`DEBUG` 默认为 0。
+
 ## 运行
 
 参数形式，每个参数是一条表达式：

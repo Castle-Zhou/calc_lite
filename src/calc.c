@@ -6,8 +6,11 @@
 #include <calc/parser.h>
 #include <calc/ast.h>
 #include <calc.h>
+#include <util/debug.h>
 
 CalcNum *calculate(const char *expr, CalcError *err) {
+    TRACE_IN();
+    TRACE_VALUES("expr=%s", expr ? expr : "(null)");
     if (err) {
         *err = (CalcError){ .kind = ERR_NO_ERR, .pos = ERR_POS_NONE };
     }

@@ -52,6 +52,13 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
     endforeach()
 endif()
 
+option(CALC_DEBUG "Build with function tracing" OFF)
+if(CALC_DEBUG)
+    foreach(tgt calc_core calc_cli calc)
+        target_compile_definitions(${tgt} PRIVATE DEBUG=1)
+    endforeach()
+endif()
+
 # Single-file reference implementation, not built by default:
 #   cmake --build build --target calc_single
 add_executable(calc_single EXCLUDE_FROM_ALL calc_single.c)

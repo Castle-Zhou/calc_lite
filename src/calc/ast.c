@@ -5,11 +5,13 @@
 #include <num/calcnum.h>
 #include <calc/parser.h>
 #include <calc/ast.h>
+#include <util/debug.h>
 
 static ASTNode *newAtomNode(CalcNum *num, int pos, CalcError *err);
 static ASTNode *newOpNode(OpFn fn, int arity, int pos, CalcError *err);
 
 ASTNode *buildAST(CSTNode *cstNode, CalcError *err) {
+    TRACE_IN();
     assert(cstNode);
 
     if (cstNode->arity == 0) {
@@ -47,6 +49,7 @@ ASTNode *buildAST(CSTNode *cstNode, CalcError *err) {
 }
 
 CalcNum *evaluate(ASTNode *curr, CalcError *err) {
+    TRACE_IN();
     assert(curr);
 
     if (curr->arity == 0) {
@@ -83,6 +86,7 @@ CalcNum *evaluate(ASTNode *curr, CalcError *err) {
 }
 
 static ASTNode *newAtomNode(CalcNum *num, int pos, CalcError *err) {
+    TRACE_IN();
     ASTNode *n = malloc(sizeof(ASTNode));
     if (!n) {
         setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
@@ -97,6 +101,7 @@ static ASTNode *newAtomNode(CalcNum *num, int pos, CalcError *err) {
 }
 
 static ASTNode *newOpNode(OpFn fn, int arity, int pos, CalcError *err) {
+    TRACE_IN();
     assert(arity > 0);
 
     ASTNode *n = malloc(sizeof(ASTNode));
@@ -119,6 +124,7 @@ static ASTNode *newOpNode(OpFn fn, int arity, int pos, CalcError *err) {
 }
 
 void freeASTNode(ASTNode *node) {
+    TRACE_IN();
     if (!node) return;
 
     for (int i = 0; i < node->arity; i++) {

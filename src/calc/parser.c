@@ -7,6 +7,7 @@
 #include <calc/lexer.h>
 #include <calc/ops.h>
 #include <calc/parser.h>
+#include <util/debug.h>
 
 typedef struct Parser {
     LexerNode *tokens;
@@ -14,6 +15,7 @@ typedef struct Parser {
 } Parser;
 
 static CSTNode *newCSTNode(const LexerNode *token, const OpDef *op, int arity, CalcError *err) {
+    TRACE_IN();
     CSTNode *node = malloc(sizeof(CSTNode));
     if (!node) {
         setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
@@ -45,10 +47,12 @@ static CSTNode *newCSTNode(const LexerNode *token, const OpDef *op, int arity, C
 }
 
 static LexerNode *peekToken(Parser *parser) {
+    TRACE_IN();
     return &parser->tokens[parser->index];
 }
 
 static void consumeToken(Parser *parser) {
+    TRACE_IN();
     if (peekToken(parser)->type != TK_NULL) {
         parser->index++;
     }
@@ -64,6 +68,7 @@ static CSTNode *parseUnary(Parser *parser, CalcError *err);
 static CSTNode *parsePrimary(Parser *parser, CalcError *err);
 
 void freeCSTNode(CSTNode *node) {
+    TRACE_IN();
     if (!node) return;
     for (int i = 0; i < node->arity; i++) {
         freeCSTNode(node->children[i]);
@@ -75,6 +80,7 @@ void freeCSTNode(CSTNode *node) {
 }
 
 CSTNode *parse(LexerNode *tokens, CalcError *err) {
+    TRACE_IN();
     assert(tokens);
 
     Parser parser = {
@@ -97,6 +103,7 @@ CSTNode *parse(LexerNode *tokens, CalcError *err) {
 }
 
 static CSTNode *parseExpr(Parser *parser, int minPriority, CalcError *err) {
+    TRACE_IN();
     CSTNode *acc = parseUnary(parser, err);
     if (!acc) return NULL;
 
@@ -135,6 +142,7 @@ static CSTNode *parseExpr(Parser *parser, int minPriority, CalcError *err) {
 }
 
 static CSTNode *parseUnary(Parser *parser, CalcError *err) {
+    TRACE_IN();
     LexerNode *token = peekToken(parser);
     if (token->type != TK_OPERATOR) {
         return parsePrimary(parser, err);
@@ -162,6 +170,7 @@ static CSTNode *parseUnary(Parser *parser, CalcError *err) {
 }
 
 static CSTNode *parsePrimary(Parser *parser, CalcError *err) {
+    TRACE_IN();
     LexerNode *token = peekToken(parser);
 
     if (token->type == TK_NUMBER) {

@@ -1,6 +1,7 @@
 #include <num/bigint.h>
 #include <util/error.h>
 #include <util/str.h>
+#include <util/debug.h>
 
 #include <assert.h>
 #include <stdlib.h>
@@ -24,6 +25,7 @@ static CompareResult bigIntAbsCmp(const BigInt *l, const BigInt *r);
 static BigInt *newBigInt(size_t capability, CalcError *err);
 
 static CompareResult reverseCmpRes(CompareResult res) {
+    TRACE_IN();
     switch (res) {
     case CMP_LT: return CMP_GT;
     case CMP_GT: return CMP_LT;
@@ -32,6 +34,7 @@ static CompareResult reverseCmpRes(CompareResult res) {
 }
 
 static void bigIntNormalize(BigInt *x) {
+    TRACE_IN();
     assert(x);
 
     if (!x->capability) return;
@@ -59,14 +62,17 @@ static void bigIntNormalize(BigInt *x) {
 
 // the number of significant limbs, an inline value counts as 0 or 1 limb.
 static size_t bigIntLength(const BigInt *x) {
+    TRACE_IN();
     return x->capability ? x->n : (x->small == 0 ? 0 : 1);
 }
 
 static uint32_t bigIntLimb(const BigInt *x, size_t i) {
+    TRACE_IN();
     return x->capability ? x->limbs[i] : x->small;
 }
 
 static BigInt *bigIntAbsAdd(const BigInt *l, const BigInt *r, CalcError *err) {
+    TRACE_IN();
     assert(l && r);
     size_t ln = bigIntLength(l);
     size_t rn = bigIntLength(r);
@@ -92,6 +98,7 @@ static BigInt *bigIntAbsAdd(const BigInt *l, const BigInt *r, CalcError *err) {
 }
 
 static BigInt *bigIntAbsDis(const BigInt *l, const BigInt *r, CalcError *err) {
+    TRACE_IN();
     assert(l && r);
 
     switch (bigIntAbsCmp(l, r)) {
@@ -134,6 +141,7 @@ static BigInt *bigIntAbsDis(const BigInt *l, const BigInt *r, CalcError *err) {
 }
 
 BigInt *bigIntAdd(const BigInt *l, const BigInt *r, CalcError *err) {
+    TRACE_IN();
     assert(l && r);
 
     if (l->sign == r->sign || (l->sign == 0 || r->sign == 0)) {
@@ -163,6 +171,7 @@ BigInt *bigIntAdd(const BigInt *l, const BigInt *r, CalcError *err) {
 }
 
 BigInt *bigIntSub(const BigInt *l, const BigInt *r, CalcError *err) {
+    TRACE_IN();
     assert(l && r);
 
     if (l->sign * r->sign == -1) {
@@ -192,6 +201,7 @@ BigInt *bigIntSub(const BigInt *l, const BigInt *r, CalcError *err) {
 }
 
 BigInt *bigIntMul(const BigInt *l, const BigInt *r, CalcError *err) {
+    TRACE_IN();
     assert(l && r);
 
     size_t ln = bigIntLength(l);
@@ -222,6 +232,7 @@ BigInt *bigIntMul(const BigInt *l, const BigInt *r, CalcError *err) {
 }
 
 BigInt *bigIntNeg(const BigInt *x, CalcError *err) {
+    TRACE_IN();
     assert(x);
     BigInt *res = cloneBigInt(x, err);
     if (!res) return NULL;
@@ -230,6 +241,7 @@ BigInt *bigIntNeg(const BigInt *x, CalcError *err) {
 }
 
 BigInt *bigIntAbs(const BigInt *x, CalcError *err) {
+    TRACE_IN();
     assert(x);
     BigInt *res = cloneBigInt(x, err);
     if (!res) return NULL;
@@ -239,12 +251,14 @@ BigInt *bigIntAbs(const BigInt *x, CalcError *err) {
 
 // the count of leading zero bits, x must not be zero
 static int clz(uint32_t x) {
+    TRACE_IN();
     assert(x);
 
     return __builtin_clz(x);
 }
 
 static BigInt **bigIntAbsDivModBySmall(const BigInt *l, const uint32_t r, CalcError *err) {
+    TRACE_IN();
     assert(l);
     if (r == 0) {
         setError(err, ERR_DIV_BY_ZERO, ERR_POS_UNKNOWN);
@@ -304,6 +318,7 @@ static BigInt **bigIntAbsDivModBySmall(const BigInt *l, const uint32_t r, CalcEr
 }
 
 static BigInt **bigIntAbsDivMod(const BigInt *l, const BigInt *r, CalcError *err) {
+    TRACE_IN();
     assert(l && r);
 
     if (bigIntIsZero(r)) {
@@ -449,6 +464,7 @@ static BigInt **bigIntAbsDivMod(const BigInt *l, const BigInt *r, CalcError *err
 // signed division, truncating toward zero as C does: the quotient takes the
 // product of the signs and the remainder takes the sign of the dividend.
 BigInt **bigIntDivMod(const BigInt *l, const BigInt *r, CalcError *err) {
+    TRACE_IN();
     assert(l && r);
 
     BigInt **res = bigIntAbsDivMod(l, r, err);
@@ -461,6 +477,7 @@ BigInt **bigIntDivMod(const BigInt *l, const BigInt *r, CalcError *err) {
 }
 
 BigInt *bigIntGcd(const BigInt *l, const BigInt *r, CalcError *err) {
+    TRACE_IN();
     assert(l && r);
 
     BigInt *a = bigIntAbs(l, err);
@@ -492,6 +509,7 @@ BigInt *bigIntGcd(const BigInt *l, const BigInt *r, CalcError *err) {
 }
 
 BigInt *bigIntDiv(const BigInt *l, const BigInt *r, CalcError *err) {
+    TRACE_IN();
     BigInt **res = bigIntDivMod(l, r, err);
     if (!res) return NULL;
     freeBigInt(res[1]);
@@ -501,6 +519,7 @@ BigInt *bigIntDiv(const BigInt *l, const BigInt *r, CalcError *err) {
 }
 
 BigInt *bigIntMod(const BigInt *l, const BigInt *r, CalcError *err) {
+    TRACE_IN();
     BigInt **res = bigIntDivMod(l, r, err);
     if (!res) return NULL;
     freeBigInt(res[0]);
@@ -510,6 +529,8 @@ BigInt *bigIntMod(const BigInt *l, const BigInt *r, CalcError *err) {
 }
 
 BigInt *bigIntPowU32(const BigInt *x, const uint32_t n, const size_t maxBits, CalcError *err) {
+    TRACE_IN();
+    TRACE_VALUES("n=%u maxBits=%zu", n, maxBits);
     assert(x);
 
     if (n == 0) {
@@ -578,6 +599,8 @@ BigInt *bigIntPowU32(const BigInt *x, const uint32_t n, const size_t maxBits, Ca
 }
 
 BigInt *bigIntMulU32(const BigInt *l, const uint32_t r, CalcError *err) {
+    TRACE_IN();
+    TRACE_VALUES("r=%u", r);
     assert(l);
 
     size_t n = bigIntLength(l);
@@ -601,6 +624,8 @@ BigInt *bigIntMulU32(const BigInt *l, const uint32_t r, CalcError *err) {
 }
 
 BigInt *bigIntScale10(const BigInt *x, const uint32_t k, CalcError *err) {
+    TRACE_IN();
+    TRACE_VALUES("k=%u", k);
     assert(x);
 
     BigInt *res = cloneBigInt(x, err);
@@ -628,6 +653,7 @@ BigInt *bigIntScale10(const BigInt *x, const uint32_t k, CalcError *err) {
 }
 
 static CompareResult bigIntAbsCmp(const BigInt *l, const BigInt *r) {
+    TRACE_IN();
     assert(l && r);
     size_t ln = bigIntLength(l);
     size_t rn = bigIntLength(r);
@@ -647,11 +673,13 @@ static CompareResult bigIntAbsCmp(const BigInt *l, const BigInt *r) {
 }
 
 int bigIntIsZero(const BigInt *x) {
+    TRACE_IN();
     assert(x);
     return bigIntLength(x) == 0;
 }
 
 CompareResult bigIntCmp(const BigInt *l, const BigInt *r) {
+    TRACE_IN();
     assert(l && r);
 
     if (l->sign != r->sign) {
@@ -668,11 +696,13 @@ CompareResult bigIntCmp(const BigInt *l, const BigInt *r) {
 }
 
 static CompareResult cmpU32(const uint32_t l, const uint32_t r) {
+    TRACE_IN();
     if (l == r) return CMP_EQ;
     return l < r ? CMP_LT : CMP_GT;
 }
 
 CompareResult bigIntCmpU32(const BigInt *l, const uint32_t r) {
+    TRACE_IN();
     assert(l);
     if (l->sign < 0) return CMP_LT;
     if (bigIntLength(l) > 1) return CMP_GT;
@@ -680,6 +710,7 @@ CompareResult bigIntCmpU32(const BigInt *l, const uint32_t r) {
 }
 
 CompareResult bigIntCmpI32(const BigInt *l, const int32_t r) {
+    TRACE_IN();
     assert(l);
     if (l->sign < 0 && r > 0) return CMP_LT;
     if (l->sign > 0 && r < 0) return CMP_GT;
@@ -691,11 +722,14 @@ CompareResult bigIntCmpI32(const BigInt *l, const int32_t r) {
 }
 
 int bigIntIsEven(const BigInt *x) {
+    TRACE_IN();
     assert(x);
     return !(bigIntLimb(x, 0) & 1u);
 }
 
 int bigIntTestBit(const BigInt *x, size_t bit) {
+    TRACE_IN();
+    TRACE_VALUES("bit=%zu", bit);
     assert(x);
     size_t w = bit / 32;
     if (w >= bigIntLength(x)) return 0;
@@ -703,6 +737,7 @@ int bigIntTestBit(const BigInt *x, size_t bit) {
 }
 
 size_t bigIntBitLen(const BigInt *x) {
+    TRACE_IN();
     assert(x);
     if (bigIntIsZero(x)) {
         return 0;
@@ -715,6 +750,7 @@ size_t bigIntBitLen(const BigInt *x) {
 }
 
 void initBigInt(BigInt *x) {
+    TRACE_IN();
     assert(x);
     *x = (BigInt){
         .sign       = 0,
@@ -726,6 +762,7 @@ void initBigInt(BigInt *x) {
 }
 
 void freeBigInt(BigInt *x) {
+    TRACE_IN();
     if (!x) return;
     if (x->capability) {
         free(x->limbs);
@@ -734,6 +771,7 @@ void freeBigInt(BigInt *x) {
 }
 
 BigInt *cloneBigInt(const BigInt *x, CalcError *err) {
+    TRACE_IN();
     assert(x);
 
     BigInt *res = malloc(sizeof(BigInt));
@@ -768,6 +806,7 @@ BigInt *cloneBigInt(const BigInt *x, CalcError *err) {
 }
 
 static BigInt *newBigInt(size_t capability, CalcError *err) {
+    TRACE_IN();
     if (capability == 0) {
         return bigIntFromI32(0, err);
     }
@@ -796,6 +835,7 @@ static BigInt *newBigInt(size_t capability, CalcError *err) {
 }
 
 void cleanBigInt(BigInt *x) {
+    TRACE_IN();
     assert(x);
     if (x->capability) {
         free(x->limbs);
@@ -804,6 +844,7 @@ void cleanBigInt(BigInt *x) {
 }
 
 void moveBigInt(BigInt *dst, BigInt *src) {
+    TRACE_IN();
     assert(dst && src && dst != src);
     cleanBigInt(dst);
     if (src->capability) {
@@ -821,6 +862,7 @@ void moveBigInt(BigInt *dst, BigInt *src) {
 }
 
 char *bigIntToStr(const BigInt *x, CalcError *err) {
+    TRACE_IN();
     assert(x);
 
     // a limb holds at most 10 decimal digits; the remaining bytes cover the
@@ -875,6 +917,7 @@ char *bigIntToStr(const BigInt *x, CalcError *err) {
 // multiplies the magnitude in d[0..n) by mul and adds add, mul must fit in a
 // limb and the caller must leave one spare limb at d[n].
 static size_t bigIntMulAddSmall(uint32_t *d, size_t n, uint32_t mul, uint32_t add) {
+    TRACE_IN();
     uint64_t carry = add;
     for (size_t i = 0; i < n; i++) {
         uint64_t t = (uint64_t)d[i] * mul + carry;
@@ -887,6 +930,7 @@ static size_t bigIntMulAddSmall(uint32_t *d, size_t n, uint32_t mul, uint32_t ad
 }
 
 BigInt *bigIntFromStr(const char *s, CalcError *err) {
+    TRACE_IN();
     if (!s || !*s) {
         setError(err, ERR_SYNTAX, ERR_POS_UNKNOWN);
         return NULL;
@@ -941,6 +985,8 @@ BigInt *bigIntFromStr(const char *s, CalcError *err) {
 }
 
 BigInt *bigIntFromI32(int32_t num, CalcError *err) {
+    TRACE_IN();
+    TRACE_VALUES("num=%d", num);
     BigInt *res = malloc(sizeof(BigInt));
     if (!res) {
         setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
@@ -954,6 +1000,8 @@ BigInt *bigIntFromI32(int32_t num, CalcError *err) {
 }
 
 BigInt *bigIntFromU32(uint32_t num, CalcError *err) {
+    TRACE_IN();
+    TRACE_VALUES("num=%u", num);
     BigInt *res = malloc(sizeof(BigInt));
     if (!res) {
         setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
@@ -967,6 +1015,7 @@ BigInt *bigIntFromU32(uint32_t num, CalcError *err) {
 }
 
 BigInt *bigIntFromArr(const uint32_t *limbs, size_t n, int sign, CalcError *err) {
+    TRACE_IN();
     while (n && !limbs[n - 1]) n--;
     if (!n) return bigIntFromI32(0, err);
 
