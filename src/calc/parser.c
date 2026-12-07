@@ -42,6 +42,7 @@ static Tree *newCSTTree(const LexerNode *token, const OpDef *op, int arity, Calc
 
     data->raw = NULL;
     data->op = op;
+    data->pos = token->pos;
     if (!op) {
         data->raw = strSliceDup(token->raw, token->raw + strlen(token->raw));
         if (!data->raw) {
@@ -51,7 +52,7 @@ static Tree *newCSTTree(const LexerNode *token, const OpDef *op, int arity, Calc
         }
     }
 
-    Tree *tree = treeCreate(data, arity, token->pos, err);
+    Tree *tree = treeCreate(data, arity, err);
     if (!tree) {
         free(data->raw);
         free(data);

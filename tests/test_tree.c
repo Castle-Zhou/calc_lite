@@ -24,9 +24,9 @@ static int recordVisit(void *payload, int depth, void *ctx) {
 static void testShape(void) {
     CalcError err = { 0 };
 
-    Tree *a = treeCreate("a", 0, 3, &err);
-    Tree *b = treeCreate("b", 0, 4, &err);
-    Tree *root = treeCreate("r", 2, 1, &err);
+    Tree *a = treeCreate("a", 0, &err);
+    Tree *b = treeCreate("b", 0, &err);
+    Tree *root = treeCreate("r", 2, &err);
     CHECK(a && b && root);
     if (!a || !b || !root) {
         treeDestroy(a, NULL);
@@ -39,8 +39,8 @@ static void testShape(void) {
     treeSetChild(root, 1, b);
 
     CHECK(treeArity(root) == 2);
-    CHECK(treePos(root) == 1);
-    CHECK(treePos(a) == 3);
+    CHECK_STR((char *)treePayload(root), "r");
+    CHECK_STR((char *)treePayload(a), "a");
     CHECK(treeChild(root, 0) == a);
     CHECK(treeChild(root, 1) == b);
     CHECK(treeHeight(root) == 2);
@@ -51,9 +51,9 @@ static void testShape(void) {
 static void testPreOrder(void) {
     CalcError err = { 0 };
 
-    Tree *a = treeCreate("a", 0, 0, &err);
-    Tree *b = treeCreate("b", 0, 0, &err);
-    Tree *root = treeCreate("r", 2, 0, &err);
+    Tree *a = treeCreate("a", 0, &err);
+    Tree *b = treeCreate("b", 0, &err);
+    Tree *root = treeCreate("r", 2, &err);
     CHECK(a && b && root);
     if (!a || !b || !root) {
         treeDestroy(a, NULL);
@@ -78,9 +78,9 @@ static void testPreOrder(void) {
 static void testDestroy(void) {
     CalcError err = { 0 };
 
-    Tree *root = treeCreate("r", 2, 0, &err);
-    Tree *a = treeCreate("a", 0, 0, &err);
-    Tree *b = treeCreate("b", 0, 0, &err);
+    Tree *root = treeCreate("r", 2, &err);
+    Tree *a = treeCreate("a", 0, &err);
+    Tree *b = treeCreate("b", 0, &err);
     CHECK(root && a && b);
     if (!root || !a || !b) {
         treeDestroy(root, NULL);
@@ -99,7 +99,7 @@ static void testDestroy(void) {
 
 static void testInvalidArity(void) {
     CalcError err = { 0 };
-    Tree *tree = treeCreate(NULL, -1, 0, &err);
+    Tree *tree = treeCreate(NULL, -1, &err);
     CHECK(tree == NULL);
     CHECK(err.kind == ERR_INVALID_ARITY);
 }

@@ -14,6 +14,8 @@ typedef struct CSTData {
     char *raw;
     /** Symbol table entry of an operator; NULL for an atom. */
     const OpDef *op;
+    /** Source position of the node. */
+    int pos;
 } CSTData;
 
 /**

@@ -6,11 +6,10 @@
 struct Tree {
     void *payload;
     int arity;
-    int pos;
     Tree **children;
 };
 
-Tree *treeCreate(void *payload, int arity, int pos, CalcError *err) {
+Tree *treeCreate(void *payload, int arity, CalcError *err) {
     if (arity < 0) {
         setError(err, ERR_INVALID_ARITY, ERR_POS_NONE);
         return NULL;
@@ -34,7 +33,6 @@ Tree *treeCreate(void *payload, int arity, int pos, CalcError *err) {
 
     tree->payload = payload;
     tree->arity = arity;
-    tree->pos = pos;
     return tree;
 }
 
@@ -61,11 +59,6 @@ void *treePayload(const Tree *tree) {
 int treeArity(const Tree *tree) {
     assert(tree);
     return tree->arity;
-}
-
-int treePos(const Tree *tree) {
-    assert(tree);
-    return tree->pos;
 }
 
 Tree *treeChild(const Tree *tree, int index) {

@@ -14,6 +14,8 @@ typedef struct ASTData {
     CalcNum *num;
     /** Operator function; non-NULL when the node has children. */
     OpFn op;
+    /** Source position of the node. */
+    int pos;
 } ASTData;
 
 /**

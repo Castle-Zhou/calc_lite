@@ -16,8 +16,9 @@ static Tree *newAtomTree(CalcNum *num, int pos, CalcError *err) {
 
     data->num = num;
     data->op  = NULL;
+    data->pos = pos;
 
-    Tree *tree = treeCreate(data, 0, pos, err);
+    Tree *tree = treeCreate(data, 0, err);
     if (!tree) {
         free(data);
         return NULL;
@@ -37,8 +38,9 @@ static Tree *newOpTree(OpFn fn, int arity, int pos, CalcError *err) {
 
     data->num = NULL;
     data->op  = fn;
+    data->pos = pos;
 
-    Tree *tree = treeCreate(data, arity, pos, err);
+    Tree *tree = treeCreate(data, arity, err);
     if (!tree) {
         free(data);
         return NULL;
@@ -62,7 +64,7 @@ Tree *buildAST(const Tree *cst, CalcError *err) {
 
     CSTData *data  = treePayload(cst);
     int      arity = treeArity(cst);
-    int      pos   = treePos(cst);
+    int      pos   = data->pos;
 
     if (arity == 0) {
         CalcNum *num = parseFromStr(data->raw, err);
@@ -128,7 +130,7 @@ CalcNum *evaluate(const Tree *curr, CalcError *err) {
 
     CalcNum *res = data->op(nums, arity, err);
     if (!res) {
-        setError(err, err->kind, treePos(curr));
+        setError(err, err->kind, data->pos);
     }
 
     for (int i = 0; i < arity; i++) {

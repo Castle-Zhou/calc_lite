@@ -24,12 +24,11 @@ typedef int (*TreeVisitFn)(void *payload, int depth, void *ctx);
  * Create a tree node with an empty array of arity child slots.
  * @param payload Payload owned by the tree; may be NULL.
  * @param arity Number of child slots; must not be negative.
- * @param pos Source position stored with the node.
  * @param err Receives the error; may be NULL.
  * @return The new tree, or NULL with ERR_INVALID_ARITY or ERR_OUT_OF_MEMORY.
  *     On failure the caller still owns payload.
  */
-Tree *treeCreate(void *payload, int arity, int pos, CalcError *err);
+Tree *treeCreate(void *payload, int arity, CalcError *err);
 
 /**
  * Destroy a tree and its subtrees, post-order.
@@ -52,13 +51,6 @@ void *treePayload(const Tree *tree);
  * @return The arity the node was created with.
  */
 int treeArity(const Tree *tree);
-
-/**
- * Get the source position stored with a tree node.
- * @param tree Tree to read; must not be NULL.
- * @return The position passed to treeCreate.
- */
-int treePos(const Tree *tree);
 
 /**
  * Get a child subtree.
