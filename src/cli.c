@@ -20,7 +20,7 @@ static RunStatus statusFor(CalcErrorKind kind) {
     }
 }
 
-RunStatus runOnce(const char *input, FILE *out, FILE *errStream) {
+RunStatus evalAndPrint(const char *input, FILE *out, FILE *errStream) {
     CalcError err = { .kind = ERR_NO_ERR, .pos = ERR_POS_UNKNOWN };
     CalcNum *res = calculate(input, &err);
     if (!res) {

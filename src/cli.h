@@ -4,7 +4,7 @@
 #include <stdio.h>
 
 /**
- * Status of one runOnce call, also used as the process exit code.
+ * Status of one evalAndPrint call, also used as the process exit code.
  */
 typedef enum RunStatus {
     RUN_OK            = 0,
@@ -24,6 +24,6 @@ typedef enum RunStatus {
  *     the error class: RUN_INPUT_ERROR, RUN_CALC_ERROR, RUN_RUNTIME_ERROR, or
  *     RUN_UNKNOWN_ERROR when the class is not known.
  */
-RunStatus runOnce(const char *input, FILE *out, FILE *errStream);
+RunStatus evalAndPrint(const char *input, FILE *out, FILE *errStream);
 
 #endif // CALC_CLI_H

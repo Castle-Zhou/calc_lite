@@ -8,7 +8,7 @@
 int main(int argc, char **argv) {
     if (argc > 1) {
         for (int i = 1; i < argc; i++) {
-            RunStatus code = runOnce(argv[i], stdout, stderr);
+            RunStatus code = evalAndPrint(argv[i], stdout, stderr);
             if (code != RUN_OK) {
                 fprintf(stderr, "at argument #%d\n", i);
                 return code;
@@ -41,7 +41,7 @@ int main(int argc, char **argv) {
             }
             if (!*p) continue;
 
-            code = runOnce(p, stdout, stderr);
+            code = evalAndPrint(p, stdout, stderr);
         }
 
         free(line);

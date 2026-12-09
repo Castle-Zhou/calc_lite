@@ -24,7 +24,7 @@ static int runCaptured(const char *input, char *out, size_t outCap, char *err,
         return -1;
     }
 
-    RunStatus code = runOnce(input, outStream, errStream);
+    RunStatus code = evalAndPrint(input, outStream, errStream);
     readAll(outStream, out, outCap);
     readAll(errStream, err, errCap);
     fclose(outStream);
