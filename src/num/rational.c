@@ -12,8 +12,31 @@
         if (!l) fail;             \
     } while (0)                   \
 
+// Take ownership of p, also when allocation fails.
+static Rational *rationalFromBigIntOwned(BigInt *p, CalcError *err) {
+    assert(p);
+
+    Rational *res = malloc(sizeof(Rational));
+    if (!res) {
+        setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
+        freeBigInt(p);
+        return NULL;
+    }
+
+    res->p = p;
+    res->q = NULL;
+    return res;
+}
+
 Rational *rationalAdd(const Rational *l, const Rational *r, CalcError *err) {
     assert(l && r);
+
+    // Integer-only operands are already canonical: skip the gcd/lcm path.
+    if (!l->q && !r->q) {
+        BigInt *p = bigIntAdd(l->p, r->p, err);
+        if (!p) return NULL;
+        return rationalFromBigIntOwned(p, err);
+    }
 
     BigInt *g     = NULL;
     BigInt *lb    = NULL;
@@ -54,6 +77,13 @@ cleanup:
 Rational *rationalSub(const Rational *l, const Rational *r, CalcError *err) {
     assert(l && r);
 
+    // Integer-only operands are already canonical: skip the gcd/lcm path.
+    if (!l->q && !r->q) {
+        BigInt *p = bigIntSub(l->p, r->p, err);
+        if (!p) return NULL;
+        return rationalFromBigIntOwned(p, err);
+    }
+
     BigInt *g     = NULL;
     BigInt *lb    = NULL;
     BigInt *rb    = NULL;
@@ -92,6 +122,13 @@ cleanup:
 
 Rational *rationalMul(const Rational *l, const Rational *r, CalcError *err) {
     assert(l && r);
+
+    // Integer-only operands are already canonical: skip the gcd path.
+    if (!l->q && !r->q) {
+        BigInt *p = bigIntMul(l->p, r->p, err);
+        if (!p) return NULL;
+        return rationalFromBigIntOwned(p, err);
+    }
 
     BigInt *g1    = NULL;
     BigInt *g2    = NULL;

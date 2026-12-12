@@ -124,6 +124,50 @@ static void testArithmetic(void) {
     checkOp("5", "5", '/', "1");
 }
 
+static void checkIntegerOp(const char *a, const char *b, char op, const char *want) {
+    CalcError err = { 0 };
+    Rational *x = fromStr(a), *y = fromStr(b), *r = NULL;
+
+    switch (op) {
+    case '+': r = rationalAdd(x, y, &err); break;
+    case '-': r = rationalSub(x, y, &err); break;
+    case '*': r = rationalMul(x, y, &err); break;
+    }
+
+    CHECK(r != NULL);
+    if (r) {
+        CHECK(r->q == NULL);
+        checkCanonical(r);
+        char *got = rationalToStr(r, &err);
+        CHECK_STR(got, want);
+        free(got);
+        freeRational(r);
+    }
+
+    freeRational(x);
+    freeRational(y);
+}
+
+static void testIntegerFastPath(void) {
+    checkIntegerOp("123456789012345678901234567890",
+                   "987654321098765432109876543210", '+',
+                   "1111111110111111111011111111100");
+    checkIntegerOp("987654321098765432109876543210",
+                   "123456789012345678901234567890", '-',
+                   "864197532086419753208641975320");
+    checkIntegerOp("123456789012345678901234567890",
+                   "987654321098765432109876543210", '-',
+                   "-864197532086419753208641975320");
+    checkIntegerOp("123456789012345678901234567890",
+                   "987654321098765432109876543210", '*',
+                   "121932631137021795226185032733622923332237463801111263526900");
+    checkIntegerOp("-123456789012345678901234567890",
+                   "987654321098765432109876543210", '*',
+                   "-121932631137021795226185032733622923332237463801111263526900");
+    checkIntegerOp("0", "0", '+', "0");
+    checkIntegerOp("-5", "5", '+', "0");
+}
+
 static void testCanonical(void) {
     Rational *x = mk("2", "4");
     CHECK(x && x->q != NULL);
@@ -367,6 +411,7 @@ static void testCloneFree(void) {
 
 int main(void) {
     testArithmetic();
+    testIntegerFastPath();
     testCanonical();
     testDivByZero();
     testSign();
