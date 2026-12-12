@@ -74,7 +74,7 @@ endif()
 # Tests: cmake --build build --target check  (or ctest --test-dir build)
 enable_testing()
 
-foreach(t test_bigint test_rational test_expr test_bigfloat)
+foreach(t test_bigint test_rational test_expr test_bigfloat test_parser)
     add_executable(${t} tests/${t}.c)
     target_link_libraries(${t} PRIVATE calc_core)
     target_include_directories(${t} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
@@ -94,7 +94,7 @@ add_test(NAME test_cli COMMAND test_cli)
 
 add_custom_target(check
     COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure
-    DEPENDS test_bigint test_rational test_expr test_bigfloat test_cli
+    DEPENDS test_bigint test_rational test_expr test_bigfloat test_parser test_cli
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 
 # Install: libcalc_core, the calc executable, public headers under

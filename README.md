@@ -12,7 +12,7 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-测试分为大整数、有理数、浮点、表达式求值、命令行输出五个目标。
+测试分为大整数、有理数、浮点、表达式求值、Parser、命令行输出六个目标。
 
 ## 运行
 

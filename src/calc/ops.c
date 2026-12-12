@@ -6,7 +6,7 @@
 // The lexer and the parser learn every operator from this table, so supporting
 // a new one means adding an entry here and its OpFn.
 static const OpDef opTable[] = {
-    // raw  fixity            assoc          priority  arity  fn
+    // raw  fixity            assoc           priority  arity  fn
     { "+",  OP_FIXITY_INFIX,  OP_ASSOC_LEFT,  1,        2,     opAdd },
     { "-",  OP_FIXITY_INFIX,  OP_ASSOC_LEFT,  1,        2,     opSub },
     { "*",  OP_FIXITY_INFIX,  OP_ASSOC_LEFT,  2,        2,     opMul },

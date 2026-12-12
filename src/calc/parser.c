@@ -12,24 +12,55 @@ typedef struct Parser {
     int index;
 } Parser;
 
-static LexerNode *peekToken(Parser *parser) {
+static LexerNode *parserPeek(Parser *parser) {
     return &parser->tokens[parser->index];
 }
 
-static void consumeToken(Parser *parser) {
-    if (peekToken(parser)->type != TK_NULL) {
+static LexerNode *parserConsume(Parser *parser) {
+    LexerNode *token = parserPeek(parser);
+    if (token->type != TK_NULL) {
         parser->index++;
     }
+    return token;
 }
 
-// Precedence climbing over the symbol table in ops.h:
-//   expr    := unary (infix expr)*, the infix priority and associativity
-//              decide where the right operand stops
-//   unary   := prefix expr | primary
-//   primary := number | '(' expr ')'
-static ASTNode *parseExpr(Parser *parser, int minPriority, CalcError *err);
-static ASTNode *parseUnary(Parser *parser, CalcError *err);
-static ASTNode *parsePrimary(Parser *parser, CalcError *err);
+static int parserEof(const Parser *parser) {
+    return parser->tokens[parser->index].type == TK_NULL;
+}
+
+static int parserAt(const Parser *parser, TokenType type) {
+    return parser->tokens[parser->index].type == type;
+}
+
+static void parserError(Parser *parser, CalcError *err) {
+    setError(err, ERR_SYNTAX, parserPeek(parser)->pos);
+}
+
+static LexerNode *parserExpect(Parser *parser, TokenType type, CalcError *err) {
+    if (!parserAt(parser, type)) {
+        parserError(parser, err);
+        return NULL;
+    }
+    return parserConsume(parser);
+}
+
+// The infix priority from ops.h is the left binding power. A left-associative
+// operator allows the same priority on the right, so its right binding power is
+// one larger; a right-associative one keeps the same power.
+static int infixLeftPower(const OpDef *def) {
+    return def->priority;
+}
+
+static int infixRightPower(const OpDef *def) {
+    return def->priority + (def->assoc == OP_ASSOC_LEFT ? 1 : 0);
+}
+
+//   expr    := prefix (infix expr)*, the binding powers decide where the right
+//              operand stops
+static ASTNode *parseExpression(Parser *parser, int minPower, CalcError *err);
+
+//   prefix  := number | prefix-operator expr | '(' expr ')'
+static ASTNode *parsePrefix(Parser *parser, CalcError *err);
 
 ASTNode *parse(LexerNode *tokens, CalcError *err) {
     assert(tokens);
@@ -39,13 +70,13 @@ ASTNode *parse(LexerNode *tokens, CalcError *err) {
         .index  = 0,
     };
 
-    ASTNode *root = parseExpr(&parser, 0, err);
+    ASTNode *root = parseExpression(&parser, 0, err);
     if (!root) {
         return NULL;
     }
 
-    if (peekToken(&parser)->type != TK_NULL) {
-        setError(err, ERR_SYNTAX, peekToken(&parser)->pos);
+    if (!parserEof(&parser)) {
+        parserError(&parser, err);
         freeASTNode(root);
         return NULL;
     }
@@ -53,60 +84,52 @@ ASTNode *parse(LexerNode *tokens, CalcError *err) {
     return root;
 }
 
-static ASTNode *parseExpr(Parser *parser, int minPriority, CalcError *err) {
-    ASTNode *acc = parseUnary(parser, err);
-    if (!acc) return NULL;
+static ASTNode *parseNumber(Parser *parser, CalcError *err) {
+    LexerNode *token = parserConsume(parser);
 
-    for (;;) {
-        LexerNode *opToken = peekToken(parser);
-        if (opToken->type != TK_OPERATOR) break;
-
-        const OpDef *def = opsFind(opToken->raw, OP_FIXITY_INFIX);
-        if (!def || def->priority < minPriority) break;
-        assert(def->arity == 2);
-
-        consumeToken(parser);
-
-        // a left-associative operator requires a strictly tighter right side,
-        // a right-associative one allows the same priority.
-        int      nextMin = def->assoc == OP_ASSOC_LEFT ? def->priority + 1 : def->priority;
-        ASTNode *rhs     = parseExpr(parser, nextMin, err);
-        if (!rhs) {
-            freeASTNode(acc);
-            return NULL;
+    CalcNum *num = parseFromStr(token->raw, err);
+    if (!num) {
+        if (err) {
+            setError(err, err->kind, token->pos);
         }
-
-        ASTNode *node = newOpNode(def->fn, def->arity, opToken->pos, err);
-        if (!node) {
-            freeASTNode(acc);
-            freeASTNode(rhs);
-            return NULL;
-        }
-
-        node->as.op.children[0] = acc;
-        node->as.op.children[1] = rhs;
-        acc = node;
+        return NULL;
     }
 
-    return acc;
+    ASTNode *node = newNumberNode(num, token->pos, err);
+    if (!node) {
+        calcNumFree(num);
+        return NULL;
+    }
+
+    return node;
 }
 
-static ASTNode *parseUnary(Parser *parser, CalcError *err) {
-    LexerNode *token = peekToken(parser);
-    if (token->type != TK_OPERATOR) {
-        return parsePrimary(parser, err);
+static ASTNode *parseParenthesized(Parser *parser, CalcError *err) {
+    parserConsume(parser); // '('
+
+    ASTNode *node = parseExpression(parser, 0, err);
+    if (!node) {
+        return NULL;
     }
 
-    const OpDef *def = opsFind(token->raw, OP_FIXITY_PREFIX);
-    if (!def) {
-        return parsePrimary(parser, err);
+    if (!parserExpect(parser, TK_RBRACKET, err)) {
+        freeASTNode(node);
+        return NULL;
     }
+
+    // the parentheses are gone from the tree.
+    return node;
+}
+
+static ASTNode *parsePrefixOperator(Parser *parser, const OpDef *def, CalcError *err) {
     assert(def->arity == 1);
 
-    consumeToken(parser);
+    LexerNode *token = parserConsume(parser);
 
-    ASTNode *operand = parseExpr(parser, def->priority, err);
-    if (!operand) return NULL;
+    ASTNode *operand = parseExpression(parser, def->priority, err);
+    if (!operand) {
+        return NULL;
+    }
 
     ASTNode *node = newOpNode(def->fn, def->arity, token->pos, err);
     if (!node) {
@@ -118,45 +141,65 @@ static ASTNode *parseUnary(Parser *parser, CalcError *err) {
     return node;
 }
 
-static ASTNode *parsePrimary(Parser *parser, CalcError *err) {
-    LexerNode *token = peekToken(parser);
+static ASTNode *parsePrefix(Parser *parser, CalcError *err) {
+    LexerNode *token = parserPeek(parser);
 
-    if (token->type == TK_NUMBER) {
-        CalcNum *num = parseFromStr(token->raw, err);
-        if (!num) {
-            if (err) {
-                setError(err, err->kind, token->pos);
-            }
-            return NULL;
+    switch (token->type) {
+    case TK_NUMBER:
+        return parseNumber(parser, err);
+
+    case TK_LBRACKET:
+        return parseParenthesized(parser, err);
+
+    case TK_OPERATOR: {
+        const OpDef *def = opsFind(token->raw, OP_FIXITY_PREFIX);
+        if (def) {
+            return parsePrefixOperator(parser, def, err);
         }
-
-        ASTNode *node = newNumberNode(num, token->pos, err);
-        if (!node) {
-            calcNumFree(num);
-            return NULL;
-        }
-
-        consumeToken(parser);
-        return node;
-    } else if (token->type == TK_LBRACKET) {
-        consumeToken(parser);
-
-        ASTNode *exprNode = parseExpr(parser, 0, err);
-        if (!exprNode) {
-            return NULL;
-        }
-
-        if (peekToken(parser)->type != TK_RBRACKET) {
-            setError(err, ERR_SYNTAX, peekToken(parser)->pos);
-            freeASTNode(exprNode);
-            return NULL;
-        }
-
-        // bracket ends here, take off the brackets.
-        consumeToken(parser);
-        return exprNode;
+        break;
     }
 
-    setError(err, ERR_SYNTAX, token->pos);
+    case TK_RBRACKET:
+    case TK_NULL:
+    default:
+        break;
+    }
+
+    parserError(parser, err);
     return NULL;
+}
+
+static ASTNode *parseExpression(Parser *parser, int minPower, CalcError *err) {
+    ASTNode *left = parsePrefix(parser, err);
+    if (!left) return NULL;
+
+    for (;;) {
+        LexerNode *opToken = parserPeek(parser);
+        if (opToken->type != TK_OPERATOR) break;
+
+        const OpDef *def = opsFind(opToken->raw, OP_FIXITY_INFIX);
+        if (!def || infixLeftPower(def) < minPower) break;
+        assert(def->arity == 2);
+
+        parserConsume(parser);
+
+        ASTNode *right = parseExpression(parser, infixRightPower(def), err);
+        if (!right) {
+            freeASTNode(left);
+            return NULL;
+        }
+
+        ASTNode *node = newOpNode(def->fn, def->arity, opToken->pos, err);
+        if (!node) {
+            freeASTNode(left);
+            freeASTNode(right);
+            return NULL;
+        }
+
+        node->as.op.children[0] = left;
+        node->as.op.children[1] = right;
+        left = node;
+    }
+
+    return left;
 }
