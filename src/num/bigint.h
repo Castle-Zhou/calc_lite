@@ -131,6 +131,16 @@ BigInt *bigIntMulU32(const BigInt *l, const uint32_t r, CalcError *err);
 BigInt *bigIntPowU32(const BigInt *x, const uint32_t n, const size_t maxBits, CalcError *err);
 
 /**
+ * Compute the floor of the n-th root of a non-negative value.
+ * @param x Value whose root is wanted; its sign must be non-negative.
+ * @param n Root degree; must be at least 1.
+ * @param err Receives the error; may be NULL.
+ * @return floor(x^(1/n)), or NULL. A negative x or n == 0 fails with
+ *     ERR_UNDEFINED.
+ */
+BigInt *bigIntRootFloor(const BigInt *x, uint32_t n, CalcError *err);
+
+/**
  * Multiply x by 10^k.
  * @param x Value to scale.
  * @param k Number of decimal zeros to append.

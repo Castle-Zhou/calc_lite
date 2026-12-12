@@ -7,16 +7,30 @@
 #include <stdint.h>
 #include <string.h>
 
+/** Collapse a value into canonical storage. */
 static void          bigIntNormalize(BigInt *x);
+/** Number of significant limbs of |x|; inline values count as 0 or 1. */
 static size_t        bigIntLength(const BigInt *x);
+/** Read limb i of |x|, whether inline or heap-backed. */
 static uint32_t      bigIntLimb(const BigInt *x, size_t i);
+/** Count leading zero bits of a non-zero 32-bit word. */
 static int           clz(uint32_t x);
+/** Multiply magnitude d[0..n) by mul, add add, and return the new length. */
 static size_t        bigIntMulAddSmall(uint32_t *d, size_t n, uint32_t mul, uint32_t add);
+/** Add the magnitudes of l and r. */
 static BigInt       *bigIntAbsAdd(const BigInt *l, const BigInt *r, CalcError *err);
+/** Subtract the smaller magnitude from the larger one. */
 static BigInt       *bigIntAbsDis(const BigInt *l, const BigInt *r, CalcError *err);
+/** Unsigned long division of magnitudes. */
 static BigInt      **bigIntAbsDivMod(const BigInt *l, const BigInt *r, CalcError *err);
+/** Unsigned division of a magnitude by one 32-bit word. */
 static BigInt      **bigIntAbsDivModBySmall(const BigInt *l, const uint32_t r, CalcError *err);
+/** Compare two magnitudes. */
 static CompareResult bigIntAbsCmp(const BigInt *l, const BigInt *r);
+/** Reverse a comparison result. */
+static CompareResult reverseCmpRes(CompareResult res);
+/** Compare two unsigned 32-bit values. */
+static CompareResult cmpU32(uint32_t l, uint32_t r);
 
 // Allocate a zero value with `capability` limbs of spare room.
 // It is a semantically valid zero (bigIntLength/bigIntIsZero both report 0);
@@ -575,6 +589,78 @@ BigInt *bigIntPowU32(const BigInt *x, const uint32_t n, const size_t maxBits, Ca
 
     freeBigInt(acc);
     return res;
+}
+
+BigInt *bigIntRootFloor(const BigInt *x, uint32_t n, CalcError *err) {
+    assert(x);
+
+    if (n == 0 || x->sign < 0) {
+        setError(err, ERR_UNDEFINED, ERR_POS_UNKNOWN);
+        return NULL;
+    }
+    if (n == 1) return cloneBigInt(x, err);
+    if (bigIntIsZero(x)) return bigIntFromU32(0, err);
+
+    size_t bitlen = bigIntBitLen(x);
+    if (bitlen == 1) return bigIntFromU32(1, err);
+    if ((size_t)n >= bitlen) return bigIntFromU32(1, err);
+
+    size_t k = (bitlen + (size_t)n - 1) / (size_t)n;
+
+    BigInt *one  = bigIntFromU32(1u, err);
+    BigInt *low  = bigIntFromU32(0u, err);
+    BigInt *high = one ? bigIntShiftLeft(one, k, err) : NULL;
+    freeBigInt(one);
+    if (!low || !high) {
+        freeBigInt(low);
+        freeBigInt(high);
+        return NULL;
+    }
+
+    size_t maxBits = bitlen + (size_t)n * 2 + 64;
+
+    for (;;) {
+        BigInt *diff = bigIntSub(high, low, err);
+        if (!diff) {
+            freeBigInt(low);
+            freeBigInt(high);
+            return NULL;
+        }
+        CompareResult dc = bigIntCmpU32(diff, 1u);
+        freeBigInt(diff);
+        if (dc != CMP_GT) break;
+
+        BigInt *sum = bigIntAdd(low, high, err);
+        BigInt *mid = sum ? bigIntShiftRight(sum, 1, err) : NULL;
+        freeBigInt(sum);
+        if (!mid) {
+            freeBigInt(low);
+            freeBigInt(high);
+            return NULL;
+        }
+
+        BigInt *pow = bigIntPowU32(mid, n, maxBits, err);
+        if (!pow) {
+            freeBigInt(mid);
+            freeBigInt(low);
+            freeBigInt(high);
+            return NULL;
+        }
+
+        CompareResult cmp = bigIntCmp(pow, x);
+        freeBigInt(pow);
+
+        if (cmp == CMP_GT) {
+            freeBigInt(high);
+            high = mid;
+        } else {
+            freeBigInt(low);
+            low = mid;
+        }
+    }
+
+    freeBigInt(high);
+    return low;
 }
 
 BigInt *bigIntMulU32(const BigInt *l, const uint32_t r, CalcError *err) {

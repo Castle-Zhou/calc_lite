@@ -9,8 +9,10 @@
 
 #define CALC_MAX_TOKENS 2048
 
-// Scan a number or float literal. The raw text excludes the trailing 'd' of a
-// float literal, so the parser can hand it directly to bigFloatFromStr.
+/** Scan a number or float literal; the raw text excludes a trailing 'd'. */
+static int scanNumber(const char *expr, const char **pp, LexerNode *node,
+                      CalcError *err);
+
 static int scanNumber(const char *expr, const char **pp, LexerNode *node,
                       CalcError *err) {
     const char *start = *pp;

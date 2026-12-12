@@ -9,6 +9,38 @@
 
 #define BIGFLOAT_MAX_DEC_EXP 1000000u
 
+/** Validate a significant-bit count. */
+static int validatePrec(uint32_t prec, CalcError *err);
+/** Reverse a comparison result. */
+static CompareResult reverseCmpRes(CompareResult res);
+/** Round x in place to prec significant bits. */
+static int roundInPlace(BigFloat *x, uint32_t prec, RoundDirection dir,
+                        CalcError *err);
+/** Create a value from mantissa, taking ownership also on failure. */
+static BigFloat *newBigFloat(BigInt *mantissa, int sign, int64_t exp,
+                             uint32_t prec, RoundDirection dir, CalcError *err);
+/** Round (num/den) * 2^expAdjust to prec significant bits. */
+static BigFloat *floatFromRatio(const BigInt *num, const BigInt *den, int sign,
+                                int64_t expAdjust, uint32_t prec,
+                                RoundDirection dir, CalcError *err);
+/** Add two signed exponents; return 0 on int64 overflow. */
+static int addExponent(int64_t l, int64_t r, int64_t *out);
+/** Subtract two signed exponents; return 0 on int64 overflow. */
+static int subExponent(int64_t l, int64_t r, int64_t *out);
+/** Shared implementation of addition and subtraction. */
+static BigFloat *addSub(const BigFloat *l, const BigFloat *r, int subtract,
+                        CalcError *err);
+/** Compare the magnitudes of two non-zero values. */
+static CompareResult bigFloatAbsCmp(const BigFloat *l, const BigFloat *r,
+                                    CalcError *err);
+/** Render the exact finite decimal expansion of x. */
+static char *exactBigFloatToStr(const BigFloat *x, CalcError *err);
+/** Append a signed 64-bit integer in decimal; return its length. */
+static size_t appendInt64(char *out, int64_t value);
+/** Build a decimal string from kept digits and a power of ten. */
+static char *buildDecimal(const char *kept, size_t len, int64_t power, int neg,
+                          CalcError *err);
+
 static int validatePrec(uint32_t prec, CalcError *err) {
     if (prec < BIGFLOAT_MIN_PREC) {
         setError(err, ERR_UNDEFINED, ERR_POS_UNKNOWN);

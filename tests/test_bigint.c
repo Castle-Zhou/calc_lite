@@ -591,6 +591,49 @@ static void testToU32(void) {
     freeBigInt(x);
 }
 
+static void checkRoot(const char *x, uint32_t n, const char *want) {
+    CalcError err = { 0 };
+    BigInt *v = fromStr(x);
+    BigInt *r = bigIntRootFloor(v, n, &err);
+    CHECK(r != NULL);
+    if (r) checkVal(r, want);
+    freeBigInt(r);
+    freeBigInt(v);
+}
+
+static void testRoot(void) {
+    checkRoot("0", 2, "0");
+    checkRoot("1", 5, "1");
+    checkRoot("2", 2, "1");
+    checkRoot("3", 2, "1");
+    checkRoot("4", 2, "2");
+    checkRoot("8", 3, "2");
+    checkRoot("9", 2, "3");
+    checkRoot("15", 2, "3");
+    checkRoot("16", 2, "4");
+    checkRoot("26", 3, "2");
+    checkRoot("27", 3, "3");
+    checkRoot("80", 4, "2");
+    checkRoot("81", 4, "3");
+    checkRoot("1267650600228229401496703205376", 10, "1024");  // 2^100
+
+    CalcError err = { 0 };
+    BigInt *x = fromStr("-1");
+    BigInt *r = bigIntRootFloor(x, 2, &err);
+    CHECK(r == NULL);
+    CHECK(err.kind == ERR_UNDEFINED);
+    freeBigInt(r);
+    freeBigInt(x);
+
+    err = (CalcError){ 0 };
+    x = fromStr("4");
+    r = bigIntRootFloor(x, 0, &err);
+    CHECK(r == NULL);
+    CHECK(err.kind == ERR_UNDEFINED);
+    freeBigInt(r);
+    freeBigInt(x);
+}
+
 int main(void) {
     testArithmetic();
     testBigValues();
@@ -607,5 +650,6 @@ int main(void) {
     testShift();
     testAnyBitBelow();
     testToU32();
+    testRoot();
     return calcTestReport("test_bigint");
 }

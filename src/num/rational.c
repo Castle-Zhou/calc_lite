@@ -12,6 +12,13 @@
         if (!l) fail;             \
     } while (0)                   \
 
+/** Wrap p as an integer, taking ownership also when allocation fails. */
+static Rational *rationalFromBigIntOwned(BigInt *p, CalcError *err);
+/** Format a non-integer value as "p/q". */
+static char *fractionToStr(const Rational *x, CalcError *err);
+/** Render num / 10^k as a decimal string. */
+static char *scaledToDecimalStr(const BigInt *num, int k, CalcError *err);
+
 // Take ownership of p, also when allocation fails.
 static Rational *rationalFromBigIntOwned(BigInt *p, CalcError *err) {
     assert(p);

@@ -184,7 +184,24 @@ static void testPow(void) {
     checkFormat(r, "8d");
     calcNumFree(r);
 
+    CalcNum *four = makeRat("4", "1");
     CalcNum *half = makeRat("1", "2");
+    args[0] = four;
+    args[1] = half;
+    r = opPow(args, 2, NULL);
+    CHECK(r && r->kind == CALC_NUM_RATIONAL);
+    checkFormat(r, "2");
+    calcNumFree(r);
+
+    CalcNum *eight = makeRat("8", "1");
+    CalcNum *third = makeRat("1", "3");
+    args[0] = eight;
+    args[1] = third;
+    r = opPow(args, 2, NULL);
+    CHECK(r && r->kind == CALC_NUM_RATIONAL);
+    checkFormat(r, "2");
+    calcNumFree(r);
+
     args[0] = two;
     args[1] = half;
     CalcError err = { 0 };
@@ -198,6 +215,9 @@ static void testPow(void) {
     calcNumFree(negTwo);
     calcNumFree(twoF);
     calcNumFree(half);
+    calcNumFree(four);
+    calcNumFree(eight);
+    calcNumFree(third);
 }
 
 static void testErrors(void) {

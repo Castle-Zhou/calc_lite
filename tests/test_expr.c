@@ -177,9 +177,27 @@ static void testPowers(void) {
     checkExpr("2d^-2", "0.25d");
     checkExpr("2d^0", "1d");
 
+    // rational exponents that stay in Q
+    checkExpr("4^(1/2)", "2");
+    checkExpr("8^(1/3)", "2");
+    checkExpr("(4/9)^(1/2)", "2/3");
+    checkExpr("(8/27)^(2/3)", "4/9");
+    checkExpr("4^(-1/2)", "0.5");
+    checkExpr("(1/4)^(-1/2)", "2");
+    checkExpr("9^(3/2)", "27");
+    checkExpr("(-8)^(1/3)", "-2");
+    checkExpr("(-8)^(2/3)", "4");
+    checkExpr("(-8)^(-1/3)", "-0.5");
+    checkExpr("(-1)^(1/3)", "-1");
+    checkExpr("(-1)^(2/3)", "1");
+    checkExpr("1^(1/2)", "1");
+    checkExpr("0^(1/2)", "0");
+
     checkExprError("0^0", ERR_UNDEFINED);
     checkExprError("0^-1", ERR_DIV_BY_ZERO);
-    checkExprError("4^(1/2)", ERR_UNDEFINED);
+    checkExprError("2^(1/2)", ERR_UNDEFINED);
+    checkExprError("(-4)^(1/2)", ERR_UNDEFINED);
+    checkExprError("0^(-1/2)", ERR_DIV_BY_ZERO);
 }
 
 static void testNullError(void) {

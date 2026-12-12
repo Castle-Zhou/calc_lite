@@ -13,6 +13,36 @@ typedef struct Parser {
     uint32_t floatPrec;
 } Parser;
 
+/** Return the current token. */
+static LexerNode *parserPeek(Parser *parser);
+/** Consume the current token unless it is EOF; return it. */
+static LexerNode *parserConsume(Parser *parser);
+/** Report whether the parser is at EOF. */
+static int parserEof(const Parser *parser);
+/** Report whether the current token has the given type. */
+static int parserAt(const Parser *parser, TokenType type);
+/** Record a syntax error at the current token. */
+static void parserError(Parser *parser, CalcError *err);
+/** Consume a token of the expected type or record a syntax error. */
+static LexerNode *parserExpect(Parser *parser, TokenType type, CalcError *err);
+/** Left binding power of an infix operator. */
+static int infixLeftPower(const OpDef *def);
+/** Right binding power of an infix operator. */
+static int infixRightPower(const OpDef *def);
+/** Parse an exact number literal. */
+static ASTNode *parseNumber(Parser *parser, CalcError *err);
+/** Parse a float literal. */
+static ASTNode *parseFloat(Parser *parser, CalcError *err);
+/** Parse a parenthesized expression. */
+static ASTNode *parseParenthesized(Parser *parser, CalcError *err);
+/** Parse a prefix operator and its operand. */
+static ASTNode *parsePrefixOperator(Parser *parser, const OpDef *def,
+                                    CalcError *err);
+/** Parse a literal, prefix operator, or parenthesized expression. */
+static ASTNode *parsePrefix(Parser *parser, CalcError *err);
+/** Parse an expression with the given minimum binding power. */
+static ASTNode *parseExpression(Parser *parser, int minPower, CalcError *err);
+
 static LexerNode *parserPeek(Parser *parser) {
     return &parser->tokens[parser->index];
 }
@@ -58,10 +88,7 @@ static int infixRightPower(const OpDef *def) {
 
 //   expr    := prefix (infix expr)*, the binding powers decide where the right
 //              operand stops
-static ASTNode *parseExpression(Parser *parser, int minPower, CalcError *err);
-
 //   prefix  := number | prefix-operator expr | '(' expr ')'
-static ASTNode *parsePrefix(Parser *parser, CalcError *err);
 
 ASTNode *parse(LexerNode *tokens, CalcError *err) {
     return parseWithPrec(tokens, BIGFLOAT_DEFAULT_PREC, err);

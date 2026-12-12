@@ -6,6 +6,9 @@
 #include <calc.h>
 #include <cli.h>
 
+/** Map an error kind to the process exit status. */
+static RunStatus statusFor(CalcErrorKind kind);
+
 static RunStatus statusFor(CalcErrorKind kind) {
     switch (calcErrorClass(kind)) {
     case ERR_CLASS_INPUT:

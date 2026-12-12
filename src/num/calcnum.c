@@ -9,6 +9,41 @@
 
 #define CALC_POW_MAX_BITS 1000000u
 
+typedef Rational *(*RationalOp)(const Rational *, const Rational *,
+                                CalcError *);
+typedef BigFloat *(*FloatOp)(const BigFloat *, const BigFloat *, CalcError *);
+
+/** Validate an operator operand list. */
+static int checkOperands(CalcNum **nums, int arity, CalcError *err);
+/** Largest float precision among the operands; 0 when all are rational. */
+static uint32_t maxFloatPrec(CalcNum **nums, int arity);
+/** Convert one operand to the common float precision. */
+static BigFloat *toFloat(const CalcNum *num, uint32_t prec, CalcError *err);
+/** Fold exact rational operands left to right. */
+static CalcNum *foldRational(CalcNum **nums, int arity, RationalOp op,
+                             CalcError *err);
+/** Promote and fold operands at a common float precision. */
+static CalcNum *foldFloat(CalcNum **nums, int arity, uint32_t prec, FloatOp op,
+                          CalcError *err);
+/** Negate one value. */
+static CalcNum *negateNum(const CalcNum *num, CalcError *err);
+/** Compute 1/x for one value. */
+static CalcNum *reciprocalNum(const CalcNum *num, CalcError *err);
+/** Convert a non-negative integer exponent to uint32_t. */
+static int exponentToU32(const BigInt *exp, uint32_t *out, CalcError *err);
+/** Raise a rational to an integer power. */
+static CalcNum *powRationalNum(const Rational *base, const BigInt *exp,
+                               CalcError *err);
+/** Raise a float to an integer power. */
+static CalcNum *powFloatNum(const BigFloat *base, const BigInt *exp,
+                            CalcError *err);
+/** Find an exact integer n-th root; returns 1, 0, or -1 on error. */
+static int perfectRoot(const BigInt *x, uint32_t n, BigInt **out,
+                       CalcError *err);
+/** Raise a rational to a rational power when it stays rational. */
+static CalcNum *powRationalFraction(const Rational *base, const BigInt *m,
+                                    const BigInt *nBig, CalcError *err);
+
 // an operator needs at least one operand and every operand must be present.
 static int checkOperands(CalcNum **nums, int arity, CalcError *err) {
     if (!nums || arity <= 0) {
@@ -142,9 +177,6 @@ CalcNum *parseFloatFromStr(const char *s, uint32_t prec, CalcError *err) {
     return calcNumFromFloat(value, err);
 }
 
-typedef Rational *(*RationalOp)(const Rational *, const Rational *,
-                                CalcError *);
-
 static CalcNum *foldRational(CalcNum **nums, int arity, RationalOp op,
                              CalcError *err) {
     Rational *acc = cloneRational(nums[0]->as.rational, err);
@@ -159,8 +191,6 @@ static CalcNum *foldRational(CalcNum **nums, int arity, RationalOp op,
 
     return calcNumFromRational(acc, err);
 }
-
-typedef BigFloat *(*FloatOp)(const BigFloat *, const BigFloat *, CalcError *);
 
 static CalcNum *foldFloat(CalcNum **nums, int arity, uint32_t prec, FloatOp op,
                           CalcError *err) {
@@ -377,6 +407,110 @@ static CalcNum *powFloatNum(const BigFloat *base, const BigInt *exp,
     return inv ? calcNumFromFloat(inv, err) : NULL;
 }
 
+static int perfectRoot(const BigInt *x, uint32_t n, BigInt **out,
+                       CalcError *err) {
+    BigInt *root = bigIntRootFloor(x, n, err);
+    if (!root) return -1;
+
+    BigInt *pow = bigIntPowU32(root, n, SIZE_MAX, err);
+    if (!pow) {
+        freeBigInt(root);
+        return -1;
+    }
+
+    int exact = bigIntCmp(pow, x) == CMP_EQ;
+    freeBigInt(pow);
+    if (!exact) {
+        freeBigInt(root);
+        return 0;
+    }
+
+    *out = root;
+    return 1;
+}
+
+static CalcNum *powRationalFraction(const Rational *base, const BigInt *m,
+                                    const BigInt *nBig, CalcError *err) {
+    if (bigIntIsZero(base->p)) {
+        if (m->sign < 0) {
+            setError(err, ERR_DIV_BY_ZERO, ERR_POS_UNKNOWN);
+            return NULL;
+        }
+
+        Rational *zero = rationalFromU32(0u, err);
+        return zero ? calcNumFromRational(zero, err) : NULL;
+    }
+
+    // 1 and -1 are exact for every exponent.
+    if (!base->q && bigIntCmpU32(base->p, 1u) == CMP_EQ) {
+        Rational *one = rationalFromU32(1u, err);
+        return one ? calcNumFromRational(one, err) : NULL;
+    }
+    if (!base->q && bigIntCmpI32(base->p, -1) == CMP_EQ) {
+        if (bigIntIsEven(nBig)) {
+            setError(err, ERR_UNDEFINED, ERR_POS_UNKNOWN);
+            return NULL;
+        }
+
+        Rational *minusOne = rationalFromI32(-1, err);
+        if (!minusOne) return NULL;
+
+        CalcNum *res = powRationalNum(minusOne, m, err);
+        freeRational(minusOne);
+        return res;
+    }
+
+    uint32_t n;
+    if (!bigIntToU32(nBig, &n)) {
+        setError(err, ERR_UNDEFINED, ERR_POS_UNKNOWN);
+        return NULL;
+    }
+
+    if (n == 0 || (base->p->sign < 0 && (n & 1u) == 0)) {
+        setError(err, ERR_UNDEFINED, ERR_POS_UNKNOWN);
+        return NULL;
+    }
+
+    BigInt *pAbs = bigIntAbs(base->p, err);
+    BigInt *q = base->q ? cloneBigInt(base->q, err) : bigIntFromU32(1u, err);
+    if (!pAbs || !q) {
+        freeBigInt(pAbs);
+        freeBigInt(q);
+        return NULL;
+    }
+
+    BigInt *rootP = NULL;
+    BigInt *rootQ = NULL;
+    int     okP = perfectRoot(pAbs, n, &rootP, err);
+    int     okQ = okP == 1 ? perfectRoot(q, n, &rootQ, err) : 0;
+
+    freeBigInt(pAbs);
+    freeBigInt(q);
+
+    if (okP < 0 || okQ < 0) {
+        freeBigInt(rootP);
+        freeBigInt(rootQ);
+        return NULL;
+    }
+    if (!okP || !okQ) {
+        setError(err, ERR_UNDEFINED, ERR_POS_UNKNOWN);
+        freeBigInt(rootP);
+        freeBigInt(rootQ);
+        return NULL;
+    }
+
+    if (base->p->sign < 0) rootP->sign = -1;
+
+    Rational *rootBase = rationalFrom(rootP, rootQ, err);
+    freeBigInt(rootP);
+    freeBigInt(rootQ);
+    if (!rootBase) return NULL;
+
+    CalcNum *res = powRationalNum(rootBase, m, err);
+    freeRational(rootBase);
+    return res;
+}
+
 CalcNum *opPow(CalcNum **nums, int arity, CalcError *err) {
     if (!checkOperands(nums, arity, err)) return NULL;
     if (arity != 2) {
@@ -387,15 +521,25 @@ CalcNum *opPow(CalcNum **nums, int arity, CalcError *err) {
     CalcNum *base = nums[0];
     CalcNum *exp  = nums[1];
 
-    if (exp->kind != CALC_NUM_RATIONAL || exp->as.rational->q != NULL) {
+    if (exp->kind != CALC_NUM_RATIONAL) {
         setError(err, ERR_UNDEFINED, ERR_POS_UNKNOWN);
         return NULL;
     }
 
-    if (base->kind == CALC_NUM_RATIONAL) {
-        return powRationalNum(base->as.rational, exp->as.rational->p, err);
+    if (exp->as.rational->q == NULL) {
+        if (base->kind == CALC_NUM_RATIONAL) {
+            return powRationalNum(base->as.rational, exp->as.rational->p, err);
+        }
+        return powFloatNum(base->as.flt, exp->as.rational->p, err);
     }
-    return powFloatNum(base->as.flt, exp->as.rational->p, err);
+
+    if (base->kind != CALC_NUM_RATIONAL) {
+        setError(err, ERR_UNDEFINED, ERR_POS_UNKNOWN);
+        return NULL;
+    }
+
+    return powRationalFraction(base->as.rational, exp->as.rational->p,
+                               exp->as.rational->q, err);
 }
 
 char *format(const CalcNum *num, CalcError *err) {
