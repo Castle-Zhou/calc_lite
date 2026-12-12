@@ -5,7 +5,9 @@
 
 typedef enum TokenType {
     TK_NULL,
-    TK_NUMBER,   /**< (\d+(\.\d*)?|\.\d+) */
+    TK_NUMBER,   /**< Exact decimal literal: (\d+(\.\d*)?|\.\d+) */
+    TK_FLOAT,    /**< Floating literal: decimal form followed by 'd', with an
+                      optional e/E exponent before the suffix */
     TK_OPERATOR, /**< one of +, -, *, / */
     TK_LBRACKET, /**< "(" */
     TK_RBRACKET, /**< ")" */
@@ -23,7 +25,9 @@ typedef struct LexerNode {
  * @param err Receives the error; may be NULL.
  * @return A heap-allocated token array terminated by a TK_NULL node, or NULL.
  *     An unknown character fails with ERR_INVALID_CHARACTER, a lone '.' with
- *     ERR_SYNTAX and exceeding the token limit with ERR_TOO_LONG.
+ *     ERR_SYNTAX and exceeding the token limit with ERR_TOO_LONG. A float
+ *     token's raw text excludes the trailing 'd' and is suitable for
+ *     bigFloatFromStr.
  */
 LexerNode *lex(const char *expr, CalcError *err);
 

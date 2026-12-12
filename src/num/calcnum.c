@@ -1,8 +1,10 @@
-#include <stdlib.h>
 #include <assert.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include <util/error.h>
 #include <num/rational.h>
+#include <num/bigfloat.h>
 #include <num/calcnum.h>
 
 // an operator needs at least one operand and every operand must be present.
@@ -22,107 +24,249 @@ static int checkOperands(CalcNum **nums, int arity, CalcError *err) {
     return 1;
 }
 
-CalcNum *opAdd(CalcNum **nums, int arity, CalcError *err) {
-    if (!checkOperands(nums, arity, err)) return NULL;
+static uint32_t maxFloatPrec(CalcNum **nums, int arity) {
+    uint32_t prec = 0;
 
-    CalcNum *res = calcNumClone(nums[0], err);
-    if (!res) return NULL;
-
-    for (int i = 1; i < arity; i++) {
-        CalcNum *t = rationalAdd(res, nums[i], err);
-        calcNumFree(res);
-        if (!t) return NULL;
-
-        res = t;
+    for (int i = 0; i < arity; i++) {
+        if (nums[i]->kind == CALC_NUM_FLOAT && nums[i]->as.flt->prec > prec) {
+            prec = nums[i]->as.flt->prec;
+        }
     }
 
+    return prec;
+}
+
+// Convert an operand to float at the common precision. Rationals are converted
+// once; floats are only rounded to the target precision.
+static BigFloat *toFloat(const CalcNum *num, uint32_t prec, CalcError *err) {
+    assert(num);
+
+    if (num->kind == CALC_NUM_FLOAT) {
+        return bigFloatRound(num->as.flt, prec, RD_NEAREST_EVEN, err);
+    }
+
+    return bigFloatFromRational(num->as.rational, prec, err);
+}
+
+CalcNum *calcNumFromRational(Rational *value, CalcError *err) {
+    assert(value);
+
+    CalcNum *res = malloc(sizeof(CalcNum));
+    if (!res) {
+        setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
+        freeRational(value);
+        return NULL;
+    }
+
+    res->kind = CALC_NUM_RATIONAL;
+    res->as.rational = value;
     return res;
 }
 
-CalcNum *opSub(CalcNum **nums, int arity, CalcError *err) {
-    if (!checkOperands(nums, arity, err)) return NULL;
+CalcNum *calcNumFromFloat(BigFloat *value, CalcError *err) {
+    assert(value);
 
-    if (arity == 1) return rationalNeg(nums[0], err);
-
-    CalcNum *res = calcNumClone(nums[0], err);
-    if (!res) return NULL;
-
-    for (int i = 1; i < arity; i++) {
-        CalcNum *t = rationalSub(res, nums[i], err);
-        calcNumFree(res);
-        if (!t) return NULL;
-
-        res = t;
+    CalcNum *res = malloc(sizeof(CalcNum));
+    if (!res) {
+        setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
+        freeBigFloat(value);
+        return NULL;
     }
 
-    return res;
-}
-
-CalcNum *opMul(CalcNum **nums, int arity, CalcError *err) {
-    if (!checkOperands(nums, arity, err)) return NULL;
-
-    CalcNum *res = calcNumClone(nums[0], err);
-    if (!res) return NULL;
-
-    for (int i = 1; i < arity; i++) {
-        CalcNum *t = rationalMul(res, nums[i], err);
-        calcNumFree(res);
-        if (!t) return NULL;
-
-        res = t;
-    }
-
-    return res;
-}
-
-CalcNum *opDiv(CalcNum **nums, int arity, CalcError *err) {
-    if (!checkOperands(nums, arity, err)) return NULL;
-
-    CalcNum *res = NULL;
-
-    if (arity == 1) {
-        // 1/x, rationalDiv reports the division by zero.
-        CalcNum *one = rationalFromU32(1u, err);
-        if (!one) return NULL;
-
-        res = rationalDiv(one, nums[0], err);
-        calcNumFree(one);
-        return res;
-    }
-
-    res = calcNumClone(nums[0], err);
-    if (!res) return NULL;
-
-    for (int i = 1; i < arity; i++) {
-        CalcNum *t = rationalDiv(res, nums[i], err);
-        calcNumFree(res);
-        if (!t) return NULL;
-
-        res = t;
-    }
-
+    res->kind = CALC_NUM_FLOAT;
+    res->as.flt = value;
     return res;
 }
 
 CalcNum *calcNumClone(const CalcNum *num, CalcError *err) {
     assert(num);
-    return cloneRational(num, err);
+
+    CalcNum *res = malloc(sizeof(CalcNum));
+    if (!res) {
+        setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
+        return NULL;
+    }
+
+    res->kind = num->kind;
+    if (num->kind == CALC_NUM_RATIONAL) {
+        res->as.rational = cloneRational(num->as.rational, err);
+        if (!res->as.rational) {
+            free(res);
+            return NULL;
+        }
+    } else {
+        res->as.flt = cloneBigFloat(num->as.flt, err);
+        if (!res->as.flt) {
+            free(res);
+            return NULL;
+        }
+    }
+
+    return res;
 }
 
 void calcNumFree(CalcNum *num) {
-    freeRational(num);
+    if (!num) return;
+
+    if (num->kind == CALC_NUM_RATIONAL) {
+        freeRational(num->as.rational);
+    } else {
+        freeBigFloat(num->as.flt);
+    }
+
+    free(num);
 }
 
 int calcNumIsZero(const CalcNum *num) {
     assert(num);
-    return rationalIsZero(num);
+
+    if (num->kind == CALC_NUM_RATIONAL) {
+        return rationalIsZero(num->as.rational);
+    }
+    return bigFloatIsZero(num->as.flt);
 }
 
 CalcNum *parseFromStr(const char *s, CalcError *err) {
-    return rationalFromStr(s, err);
+    Rational *value = rationalFromStr(s, err);
+    if (!value) return NULL;
+
+    return calcNumFromRational(value, err);
+}
+
+CalcNum *parseFloatFromStr(const char *s, uint32_t prec, CalcError *err) {
+    BigFloat *value = bigFloatFromStr(s, prec, err);
+    if (!value) return NULL;
+
+    return calcNumFromFloat(value, err);
+}
+
+typedef Rational *(*RationalOp)(const Rational *, const Rational *,
+                                CalcError *);
+
+static CalcNum *foldRational(CalcNum **nums, int arity, RationalOp op,
+                             CalcError *err) {
+    Rational *acc = cloneRational(nums[0]->as.rational, err);
+    if (!acc) return NULL;
+
+    for (int i = 1; i < arity; i++) {
+        Rational *t = op(acc, nums[i]->as.rational, err);
+        freeRational(acc);
+        if (!t) return NULL;
+        acc = t;
+    }
+
+    return calcNumFromRational(acc, err);
+}
+
+typedef BigFloat *(*FloatOp)(const BigFloat *, const BigFloat *, CalcError *);
+
+static CalcNum *foldFloat(CalcNum **nums, int arity, uint32_t prec, FloatOp op,
+                          CalcError *err) {
+    BigFloat *acc = toFloat(nums[0], prec, err);
+    if (!acc) return NULL;
+
+    for (int i = 1; i < arity; i++) {
+        BigFloat *rhs = toFloat(nums[i], prec, err);
+        BigFloat *t   = rhs ? op(acc, rhs, err) : NULL;
+        freeBigFloat(rhs);
+        freeBigFloat(acc);
+        if (!t) return NULL;
+        acc = t;
+    }
+
+    return calcNumFromFloat(acc, err);
+}
+
+CalcNum *opAdd(CalcNum **nums, int arity, CalcError *err) {
+    if (!checkOperands(nums, arity, err)) return NULL;
+
+    uint32_t prec = maxFloatPrec(nums, arity);
+    if (prec == 0) {
+        return foldRational(nums, arity, rationalAdd, err);
+    }
+    return foldFloat(nums, arity, prec, bigFloatAdd, err);
+}
+
+static CalcNum *negateNum(const CalcNum *num, CalcError *err) {
+    if (num->kind == CALC_NUM_RATIONAL) {
+        Rational *res = rationalNeg(num->as.rational, err);
+        return res ? calcNumFromRational(res, err) : NULL;
+    }
+
+    BigFloat *res = bigFloatNeg(num->as.flt, err);
+    return res ? calcNumFromFloat(res, err) : NULL;
+}
+
+CalcNum *opSub(CalcNum **nums, int arity, CalcError *err) {
+    if (!checkOperands(nums, arity, err)) return NULL;
+
+    if (arity == 1) return negateNum(nums[0], err);
+
+    uint32_t prec = maxFloatPrec(nums, arity);
+    if (prec == 0) {
+        return foldRational(nums, arity, rationalSub, err);
+    }
+    return foldFloat(nums, arity, prec, bigFloatSub, err);
+}
+
+CalcNum *opMul(CalcNum **nums, int arity, CalcError *err) {
+    if (!checkOperands(nums, arity, err)) return NULL;
+
+    uint32_t prec = maxFloatPrec(nums, arity);
+    if (prec == 0) {
+        return foldRational(nums, arity, rationalMul, err);
+    }
+    return foldFloat(nums, arity, prec, bigFloatMul, err);
+}
+
+static CalcNum *reciprocalNum(const CalcNum *num, CalcError *err) {
+    if (num->kind == CALC_NUM_RATIONAL) {
+        Rational *one = rationalFromU32(1u, err);
+        Rational *res = one ? rationalDiv(one, num->as.rational, err) : NULL;
+        freeRational(one);
+        return res ? calcNumFromRational(res, err) : NULL;
+    }
+
+    uint32_t  prec = num->as.flt->prec;
+    BigFloat *one  = bigFloatFromI32(1, prec, err);
+    BigFloat *res  = one ? bigFloatDiv(one, num->as.flt, err) : NULL;
+    freeBigFloat(one);
+    return res ? calcNumFromFloat(res, err) : NULL;
+}
+
+CalcNum *opDiv(CalcNum **nums, int arity, CalcError *err) {
+    if (!checkOperands(nums, arity, err)) return NULL;
+
+    if (arity == 1) return reciprocalNum(nums[0], err);
+
+    uint32_t prec = maxFloatPrec(nums, arity);
+    if (prec == 0) {
+        return foldRational(nums, arity, rationalDiv, err);
+    }
+    return foldFloat(nums, arity, prec, bigFloatDiv, err);
 }
 
 char *format(const CalcNum *num, CalcError *err) {
     assert(num);
-    return rationalToStr(num, err);
+
+    if (num->kind == CALC_NUM_RATIONAL) {
+        return rationalToStr(num->as.rational, err);
+    }
+
+    char *s = bigFloatToStr(num->as.flt, err);
+    if (!s) return NULL;
+
+    size_t len = strlen(s);
+    char  *out = malloc(len + 2);
+    if (!out) {
+        setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
+        free(s);
+        return NULL;
+    }
+
+    memcpy(out, s, len);
+    out[len]     = 'd';
+    out[len + 1] = '\0';
+    free(s);
+    return out;
 }

@@ -8,6 +8,10 @@
 #include <calc.h>
 
 CalcNum *calculate(const char *expr, CalcError *err) {
+    return calculateWithPrec(expr, BIGFLOAT_DEFAULT_PREC, err);
+}
+
+CalcNum *calculateWithPrec(const char *expr, uint32_t floatPrec, CalcError *err) {
     if (err) {
         *err = (CalcError){ .kind = ERR_NO_ERR, .pos = ERR_POS_NONE };
     }
@@ -22,7 +26,7 @@ CalcNum *calculate(const char *expr, CalcError *err) {
         return NULL;
     }
 
-    ASTNode *astHead = parse(lexNodes, err);
+    ASTNode *astHead = parseWithPrec(lexNodes, floatPrec, err);
     freeLexerNode(lexNodes);
     if (!astHead) {
         return NULL;

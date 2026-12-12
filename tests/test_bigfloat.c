@@ -419,18 +419,18 @@ static void testFromRational(void) {
     // 1/3 is not binary-exact; at 8 bits it is 171 * 2^-9.
     x = fromFraction("1", "3", 8);
     checkFields(x, 1, 8, -9, "171");
-    checkStr(x, "0.333984375");
+    checkStr(x, "0.334");
     freeBigFloat(x);
 
     // 1/10 at 8 bits is 205 * 2^-11.
     x = fromFraction("1", "10", 8);
     checkFields(x, 1, 8, -11, "205");
-    checkStr(x, "0.10009765625");
+    checkStr(x, "0.1");
     freeBigFloat(x);
 
     x = fromFraction("1", "1024", 8);
     checkFields(x, 1, 8, -17, "128");
-    checkStr(x, "0.0009765625");
+    checkStr(x, "0.00098");
     freeBigFloat(x);
 
     x = fromFraction("0", "1", 8);
@@ -472,7 +472,7 @@ static void testArithmetic(void) {
     BigFloat *third = fromFraction("1", "3", 8);
     r = bigFloatAdd(third, third, NULL);
     checkFields(r, 1, 8, -8, "171");
-    checkStr(r, "0.66796875");
+    checkStr(r, "0.668");
     freeBigFloat(r);
 
     r = bigFloatDiv(third, third, NULL);
@@ -562,22 +562,22 @@ static void testFromStr(void) {
 
 static void testToStr(void) {
     BigFloat *x = fromFraction("1", "3", 8);
-    checkStr(x, "0.333984375");
+    checkStr(x, "0.334");
     checkRoundTrip(x);
     freeBigFloat(x);
 
     x = fromFraction("1", "10", 8);
-    checkStr(x, "0.10009765625");
+    checkStr(x, "0.1");
     checkRoundTrip(x);
     freeBigFloat(x);
 
     x = fromFraction("1", "1024", 8);
-    checkStr(x, "0.0009765625");
+    checkStr(x, "0.00098");
     checkRoundTrip(x);
     freeBigFloat(x);
 
     x = fromStr("1267650600228229401496703205376", 8);  // 2^100
-    checkStr(x, "1267650600228229401496703205376");
+    checkStr(x, "1.27e30");
     checkRoundTrip(x);
     freeBigFloat(x);
 

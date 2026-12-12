@@ -3,17 +3,66 @@
 
 #include <util/error.h>
 #include <num/rational.h>
+#include <num/bigfloat.h>
+
+/**
+ * Kind of value held by the evaluation layer.
+ */
+typedef enum CalcNumKind {
+    CALC_NUM_RATIONAL,
+    CALC_NUM_FLOAT,
+} CalcNumKind;
 
 /**
  * @brief The value of the evaluation layer.
  *
- * An exact rational for now; a tagged union over EXACT / FLOAT / ERRFLOAT
- * replaces it once the approximate kinds land.
+ * An exact rational or a binary floating-point value. Operations keep the
+ * exact path exact when every operand is rational; any float promotes the
+ * whole operation to float.
  *
  * Ownership follows the rest of the library: every function returns a fresh
  * value owned by the caller, or NULL with err set.
  */
-typedef Rational CalcNum;
+typedef struct CalcNum {
+    CalcNumKind kind;
+    union {
+        Rational *rational;
+        BigFloat *flt;
+    } as;
+} CalcNum;
+
+/**
+ * Wrap a rational value.
+ * @param value Value to adopt; freed when construction fails.
+ * @param err Receives the error; may be NULL.
+ * @return The new wrapper, or NULL when out of memory.
+ */
+CalcNum *calcNumFromRational(Rational *value, CalcError *err);
+
+/**
+ * Wrap a floating-point value.
+ * @param value Value to adopt; freed when construction fails.
+ * @param err Receives the error; may be NULL.
+ * @return The new wrapper, or NULL when out of memory.
+ */
+CalcNum *calcNumFromFloat(BigFloat *value, CalcError *err);
+
+/**
+ * Parse a decimal literal into an exact value.
+ * @param s Literal text; see rationalFromStr for the accepted syntax.
+ * @param err Receives the error; may be NULL.
+ * @return A fresh value, or NULL. Malformed input fails with ERR_SYNTAX.
+ */
+CalcNum *parseFromStr(const char *s, CalcError *err);
+
+/**
+ * Parse a decimal literal into a floating-point value.
+ * @param s Literal text; see bigFloatFromStr for the accepted syntax.
+ * @param prec Number of significant bits.
+ * @param err Receives the error; may be NULL.
+ * @return A fresh value, or NULL.
+ */
+CalcNum *parseFloatFromStr(const char *s, uint32_t prec, CalcError *err);
 
 /**
  * Sum the operands left to right.
@@ -80,19 +129,11 @@ void calcNumFree(CalcNum *num);
 int calcNumIsZero(const CalcNum *num);
 
 /**
- * Parse a decimal literal into a value.
- * @param s Literal text; see rationalFromStr for the accepted syntax.
- * @param err Receives the error; may be NULL.
- * @return A fresh value, or NULL. Malformed input fails with ERR_SYNTAX.
- */
-CalcNum *parseFromStr(const char *s, CalcError *err);
-
-/**
  * Format a value for display.
  * @param num Value to format.
  * @param err Receives the error; may be NULL.
  * @return A newly allocated string owned by the caller, or NULL when out of
- *     memory; see rationalToStr for the output shape.
+ *     memory. Float values carry a trailing 'd'.
  */
 char *format(const CalcNum *num, CalcError *err);
 

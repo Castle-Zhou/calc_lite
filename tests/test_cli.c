@@ -51,6 +51,14 @@ static void testSuccess(void) {
     CHECK(runCaptured("1/3", out, sizeof out, err, sizeof err) == RUN_OK);
     CHECK_STR(out, "1/3\n");
     CHECK_STR(err, "");
+
+    CHECK(runCaptured("1d + 2d", out, sizeof out, err, sizeof err) == RUN_OK);
+    CHECK_STR(out, "3d\n");
+    CHECK_STR(err, "");
+
+    CHECK(runCaptured("0.5d", out, sizeof out, err, sizeof err) == RUN_OK);
+    CHECK_STR(out, "0.5d\n");
+    CHECK_STR(err, "");
 }
 
 static void testInputErrors(void) {
@@ -77,6 +85,10 @@ static void testCalcErrors(void) {
     CHECK(runCaptured("1/0", out, sizeof out, err, sizeof err) == RUN_CALC_ERROR);
     CHECK_STR(out, "");
     CHECK_STR(err, "error at 1: division by zero\n |\t1/0\n |\t ^\n");
+
+    CHECK(runCaptured("1d/0d", out, sizeof out, err, sizeof err) == RUN_CALC_ERROR);
+    CHECK_STR(out, "");
+    CHECK_STR(err, "error at 2: division by zero\n |\t1d/0d\n |\t  ^\n");
 }
 
 int main(void) {

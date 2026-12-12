@@ -672,7 +672,7 @@ CompareResult bigFloatCmp(const BigFloat *l, const BigFloat *r, CalcError *err) 
     return l->sign > 0 ? res : reverseCmpRes(res);
 }
 
-char *bigFloatToStr(const BigFloat *x, CalcError *err) {
+static char *exactBigFloatToStr(const BigFloat *x, CalcError *err) {
     assert(x);
 
     if (bigFloatIsZero(x)) {
@@ -772,4 +772,240 @@ char *bigFloatToStr(const BigFloat *x, CalcError *err) {
     }
     out[pos] = '\0';
     return out;
+}
+
+static size_t appendInt64(char *out, int64_t value) {
+    char     tmp[32];
+    size_t   n   = 0;
+    int      neg = value < 0;
+    uint64_t mag =
+        neg ? (uint64_t)(-(value + 1)) + 1 : (uint64_t)value;
+
+    do {
+        tmp[n++] = (char)('0' + (char)(mag % 10));
+        mag /= 10;
+    } while (mag);
+
+    size_t pos = 0;
+    if (neg) out[pos++] = '-';
+    while (n) out[pos++] = tmp[--n];
+    return pos;
+}
+
+static char *buildDecimal(const char *kept, size_t len, int64_t power, int neg,
+                          CalcError *err) {
+    int64_t sciExp = power + (int64_t)len - 1;
+    int     scientific = sciExp < -4 || sciExp > 20;
+
+    size_t cap;
+    if (scientific) {
+        cap = (neg ? 1u : 0u) + len + 40;
+    } else if (power >= 0) {
+        cap = (neg ? 1u : 0u) + len + (size_t)power + 4;
+    } else {
+        int64_t point = (int64_t)len + power;
+        size_t  zeros = point > 0 ? 0 : (size_t)(-point);
+        cap = (neg ? 1u : 0u) + 2 + zeros + len + 4;
+    }
+
+    char *out = malloc(cap);
+    if (!out) {
+        setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
+        return NULL;
+    }
+
+    size_t pos = 0;
+    if (neg) out[pos++] = '-';
+
+    if (scientific) {
+        out[pos++] = kept[0];
+        if (len > 1) {
+            out[pos++] = '.';
+            memcpy(out + pos, kept + 1, len - 1);
+            pos += len - 1;
+        }
+        out[pos++] = 'e';
+        pos += appendInt64(out + pos, sciExp);
+    } else if (power >= 0) {
+        memcpy(out + pos, kept, len);
+        pos += len;
+        for (int64_t i = 0; i < power; i++) {
+            out[pos++] = '0';
+        }
+    } else {
+        int64_t point = (int64_t)len + power;
+        if (point > 0) {
+            memcpy(out + pos, kept, (size_t)point);
+            pos += (size_t)point;
+            out[pos++] = '.';
+            memcpy(out + pos, kept + point, len - (size_t)point);
+            pos += len - (size_t)point;
+        } else {
+            out[pos++] = '0';
+            out[pos++] = '.';
+            for (int64_t i = 0; i < -point; i++) {
+                out[pos++] = '0';
+            }
+            memcpy(out + pos, kept, len);
+            pos += len;
+        }
+    }
+
+    out[pos] = '\0';
+    return out;
+}
+
+char *bigFloatToStr(const BigFloat *x, CalcError *err) {
+    assert(x);
+
+    if (bigFloatIsZero(x)) {
+        char *zero = malloc(2);
+        if (!zero) {
+            setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
+            return NULL;
+        }
+        zero[0] = '0';
+        zero[1] = '\0';
+        return zero;
+    }
+
+    char *exact = exactBigFloatToStr(x, err);
+    if (!exact) return NULL;
+
+    const char *p   = exact;
+    int         neg = 0;
+    if (*p == '-') {
+        neg = 1;
+        p++;
+    }
+
+    size_t origLen  = 0;
+    size_t pointPos = 0;
+    for (const char *q = p; *q; q++) {
+        if (*q == '.') {
+            pointPos = origLen;
+        } else {
+            origLen++;
+        }
+    }
+    if (pointPos == 0) pointPos = origLen;
+
+    char *digits = malloc(origLen + 1);
+    if (!digits) {
+        free(exact);
+        setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
+        return NULL;
+    }
+
+    size_t di = 0;
+    for (const char *q = p; *q; q++) {
+        if (*q != '.') digits[di++] = *q;
+    }
+    digits[di] = '\0';
+
+    size_t first = 0;
+    while (first < origLen && digits[first] == '0') first++;
+    if (first == origLen) {
+        free(digits);
+        free(exact);
+        return exactBigFloatToStr(x, err);
+    }
+
+    size_t last = origLen;
+    while (last > first && digits[last - 1] == '0') last--;
+
+    size_t L  = last - first;
+    int64_t E = (int64_t)pointPos - (int64_t)first - (int64_t)L;
+
+    size_t maxDigits =
+        ((size_t)x->prec * 30103u + 99999u) / 100000u + 1;
+    if (maxDigits > L) maxDigits = L;
+
+    const char *sig = digits + first;
+
+    for (size_t k = 1; k <= maxDigits; k++) {
+        char *kept = malloc(k + 2);
+        if (!kept) {
+            free(digits);
+            free(exact);
+            setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
+            return NULL;
+        }
+        memcpy(kept, sig, k);
+        kept[k] = '\0';
+
+        int64_t power = E + (int64_t)L - (int64_t)k;
+        int     carry = 0;
+
+        if (k < L) {
+            char next   = sig[k];
+            int  sticky = 0;
+            for (size_t j = k + 1; j < L; j++) {
+                if (sig[j] != '0') {
+                    sticky = 1;
+                    break;
+                }
+            }
+
+            int up = next > '5' ||
+                     (next == '5' &&
+                      (sticky || ((kept[k - 1] - '0') & 1)));
+            if (up) {
+                size_t i = k;
+                while (i > 0) {
+                    i--;
+                    if (kept[i] < '9') {
+                        kept[i]++;
+                        break;
+                    }
+                    kept[i] = '0';
+                    if (i == 0) carry = 1;
+                }
+                if (carry) {
+                    kept[0] = '1';
+                    kept[1] = '\0';
+                    power    = E + (int64_t)L;
+                }
+            }
+        }
+
+        size_t klen = strlen(kept);
+        while (klen > 0 && kept[klen - 1] == '0') {
+            klen--;
+            power++;
+        }
+        kept[klen] = '\0';
+
+        if (klen == 0) {
+            free(kept);
+            continue;
+        }
+
+        char *candidate = buildDecimal(kept, klen, power, neg, err);
+        free(kept);
+        if (!candidate) {
+            free(digits);
+            free(exact);
+            return NULL;
+        }
+
+        CalcError cerr = { 0 };
+        BigFloat *back = bigFloatFromStr(candidate, x->prec, &cerr);
+        int equal = 0;
+        if (back && cerr.kind == ERR_NO_ERR) {
+            equal = bigFloatCmp(back, x, &cerr) == CMP_EQ &&
+                    cerr.kind == ERR_NO_ERR;
+        }
+        freeBigFloat(back);
+
+        if (equal) {
+            free(digits);
+            free(exact);
+            return candidate;
+        }
+        free(candidate);
+    }
+
+    free(digits);
+    return exact;
 }

@@ -41,6 +41,28 @@ static void checkExprError(const char *expr, CalcErrorKind want) {
     }
 }
 
+static void checkExprPrec(const char *expr, uint32_t prec, const char *want) {
+    CalcError err = { 0 };
+    CalcNum *res = calculateWithPrec(expr, prec, &err);
+
+    if (!res) {
+        fprintf(stderr, "  \"%s\": unexpected error %s\n", expr,
+                calcErrorStr(err.kind));
+        CHECK(0);
+        return;
+    }
+
+    char *got = format(res, &err);
+    if (!got || strcmp(got, want) != 0) {
+        fprintf(stderr, "  \"%s\" = %s, want %s\n", expr, got ? got : "(error)",
+                want);
+        CHECK(0);
+    }
+
+    free(got);
+    calcNumFree(res);
+}
+
 static void testIntegers(void) {
     checkExpr("0", "0");
     checkExpr("1", "1");
@@ -105,6 +127,38 @@ static void testErrors(void) {
     checkExprError("(1+2", ERR_SYNTAX);
     checkExprError("1+", ERR_SYNTAX);
     checkExprError("", ERR_SYNTAX);
+
+    checkExprError("1d/0d", ERR_DIV_BY_ZERO);
+    checkExprError("1e3", ERR_INVALID_CHARACTER);
+    checkExprError("1.5e-2", ERR_INVALID_CHARACTER);
+    checkExprError("1e1000001d", ERR_OVERFLOW);
+}
+
+static void testFloats(void) {
+    checkExpr("1.01d + 2", "3.01d");
+    checkExpr("1e-1d", "0.1d");
+
+    checkExprPrec("1d+2d", 8, "3d");
+    checkExprPrec("1/2+0.25d", 8, "0.75d");
+    checkExprPrec("1d/3d", 8, "0.334d");
+    checkExprPrec("1e3d", 8, "1000d");
+    checkExprPrec("1d+1", 8, "2d");
+    checkExprPrec("1.5d*2", 8, "3d");
+    checkExprPrec("1e-1d", 8, "0.1d");
+}
+
+static void testPrecisionErrors(void) {
+    CalcError err = { 0 };
+    CalcNum *res = calculateWithPrec("1+1", BIGFLOAT_MIN_PREC - 1, &err);
+    CHECK(res == NULL);
+    CHECK(err.kind == ERR_UNDEFINED);
+    calcNumFree(res);
+
+    err = (CalcError){ 0 };
+    res = calculateWithPrec("1+1", BIGFLOAT_MAX_PREC + 1, &err);
+    CHECK(res == NULL);
+    CHECK(err.kind == ERR_OVERFLOW);
+    calcNumFree(res);
 }
 
 static void testNullError(void) {
@@ -177,6 +231,8 @@ int main(void) {
     testExactFractions();
     testDecimals();
     testErrors();
+    testFloats();
+    testPrecisionErrors();
     testErrorClasses();
     testNullError();
     testOwnership();

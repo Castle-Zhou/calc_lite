@@ -18,6 +18,18 @@ static ASTNode *parseString(const char *s) {
     return ast;
 }
 
+static ASTNode *parseStringWithPrec(const char *s, uint32_t prec) {
+    CalcError err = { 0 };
+    LexerNode *tokens = lex(s, &err);
+    CHECK(tokens != NULL);
+    if (!tokens) return NULL;
+
+    ASTNode *ast = parseWithPrec(tokens, prec, &err);
+    CHECK(ast != NULL);
+    freeLexerNode(tokens);
+    return ast;
+}
+
 static ASTNode *opChild(const ASTNode *node, int index) {
     if (!node || node->kind != AST_KIND_OPERATOR) return NULL;
     if (index < 0 || index >= node->as.op.arity) return NULL;
@@ -130,8 +142,62 @@ static void testPrefix(void) {
     freeASTNode(root);
 }
 
-static void testParentheses(void) {
-    ASTNode *root = parseString("((1))");
+static void testFloatLiterals(void) {
+    ASTNode *root = parseStringWithPrec("1d", 8);
+    checkNumber(root, "1d");
+    if (root) CHECK(root->as.num->kind == CALC_NUM_FLOAT);
+    freeASTNode(root);
+
+    root = parseStringWithPrec("1.5d", 8);
+    checkNumber(root, "1.5d");
+    freeASTNode(root);
+
+    root = parseStringWithPrec("1e3d", 8);
+    checkNumber(root, "1000d");
+    freeASTNode(root);
+
+    root = parseStringWithPrec("1 + 2d", 8);
+    checkOperator(root, opAdd, 2);
+    checkNumber(opChild(root, 0), "1");
+    checkNumber(opChild(root, 1), "2d");
+    if (opChild(root, 0)) CHECK(opChild(root, 0)->as.num->kind == CALC_NUM_RATIONAL);
+    if (opChild(root, 1)) CHECK(opChild(root, 1)->as.num->kind == CALC_NUM_FLOAT);
+    freeASTNode(root);
+}
+
+static void checkLexError(const char *s, CalcErrorKind kind, int pos) {
+    CalcError err = { 0 };
+    LexerNode *tokens = lex(s, &err);
+    CHECK(tokens == NULL);
+    freeLexerNode(tokens);
+    CHECK(err.kind == kind);
+    CHECK(err.pos == pos);
+}
+
+static void testFloatTokens(void) {
+    CalcError err = { 0 };
+    LexerNode *tokens = lex("1d 2 3e2d 1.5e-2d", &err);
+    CHECK(tokens != NULL);
+    if (tokens) {
+        CHECK(tokens[0].type == TK_FLOAT);
+        CHECK_STR(tokens[0].raw, "1");
+        CHECK(tokens[1].type == TK_NUMBER);
+        CHECK_STR(tokens[1].raw, "2");
+        CHECK(tokens[2].type == TK_FLOAT);
+        CHECK_STR(tokens[2].raw, "3e2");
+        CHECK(tokens[3].type == TK_FLOAT);
+        CHECK_STR(tokens[3].raw, "1.5e-2");
+        CHECK(tokens[4].type == TK_NULL);
+    }
+    freeLexerNode(tokens);
+
+    checkLexError("1e3", ERR_INVALID_CHARACTER, 1);
+    checkLexError("1e", ERR_INVALID_CHARACTER, 1);
+    checkLexError("1.5e-2", ERR_INVALID_CHARACTER, 3);
+    checkLexError(".", ERR_SYNTAX, 0);
+}
+
+static void testParentheses(void) {    ASTNode *root = parseString("((1))");
     checkNumber(root, "1");
     freeASTNode(root);
 
@@ -150,12 +216,15 @@ static void testErrors(void) {
     checkParseError(")", 0);
     checkParseError("(", 1);
     checkParseError("1)", 1);
+    checkParseError("1d+", 3);
 }
 
 int main(void) {
     testPrecedence();
     testAssociativity();
     testPrefix();
+    testFloatLiterals();
+    testFloatTokens();
     testParentheses();
     testErrors();
     return calcTestReport("test_parser");

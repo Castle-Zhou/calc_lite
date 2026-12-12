@@ -10,6 +10,7 @@
 typedef struct Parser {
     LexerNode *tokens;
     int index;
+    uint32_t floatPrec;
 } Parser;
 
 static LexerNode *parserPeek(Parser *parser) {
@@ -63,11 +64,23 @@ static ASTNode *parseExpression(Parser *parser, int minPower, CalcError *err);
 static ASTNode *parsePrefix(Parser *parser, CalcError *err);
 
 ASTNode *parse(LexerNode *tokens, CalcError *err) {
+    return parseWithPrec(tokens, BIGFLOAT_DEFAULT_PREC, err);
+}
+
+ASTNode *parseWithPrec(LexerNode *tokens, uint32_t floatPrec, CalcError *err) {
     assert(tokens);
 
+    if (floatPrec < BIGFLOAT_MIN_PREC || floatPrec > BIGFLOAT_MAX_PREC) {
+        setError(err, floatPrec < BIGFLOAT_MIN_PREC ? ERR_UNDEFINED
+                                                    : ERR_OVERFLOW,
+                 ERR_POS_UNKNOWN);
+        return NULL;
+    }
+
     Parser parser = {
-        .tokens = tokens,
-        .index  = 0,
+        .tokens    = tokens,
+        .index     = 0,
+        .floatPrec = floatPrec,
     };
 
     ASTNode *root = parseExpression(&parser, 0, err);
@@ -88,6 +101,26 @@ static ASTNode *parseNumber(Parser *parser, CalcError *err) {
     LexerNode *token = parserConsume(parser);
 
     CalcNum *num = parseFromStr(token->raw, err);
+    if (!num) {
+        if (err) {
+            setError(err, err->kind, token->pos);
+        }
+        return NULL;
+    }
+
+    ASTNode *node = newNumberNode(num, token->pos, err);
+    if (!node) {
+        calcNumFree(num);
+        return NULL;
+    }
+
+    return node;
+}
+
+static ASTNode *parseFloat(Parser *parser, CalcError *err) {
+    LexerNode *token = parserConsume(parser);
+
+    CalcNum *num = parseFloatFromStr(token->raw, parser->floatPrec, err);
     if (!num) {
         if (err) {
             setError(err, err->kind, token->pos);
@@ -147,6 +180,9 @@ static ASTNode *parsePrefix(Parser *parser, CalcError *err) {
     switch (token->type) {
     case TK_NUMBER:
         return parseNumber(parser, err);
+
+    case TK_FLOAT:
+        return parseFloat(parser, err);
 
     case TK_LBRACKET:
         return parseParenthesized(parser, err);

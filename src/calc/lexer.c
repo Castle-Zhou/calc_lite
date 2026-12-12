@@ -9,6 +9,67 @@
 
 #define CALC_MAX_TOKENS 2048
 
+// Scan a number or float literal. The raw text excludes the trailing 'd' of a
+// float literal, so the parser can hand it directly to bigFloatFromStr.
+static int scanNumber(const char *expr, const char **pp, LexerNode *node,
+                      CalcError *err) {
+    const char *start = *pp;
+    const char *p     = start;
+
+    if (*p == '.') {
+        if (!isdigit((unsigned char)*(p + 1))) {
+            setError(err, ERR_SYNTAX, p - expr);
+            return 0;
+        }
+        p++;
+        while (isdigit((unsigned char)*p)) {
+            p++;
+        }
+    } else {
+        while (isdigit((unsigned char)*p)) {
+            p++;
+        }
+        if (*p == '.') {
+            p++;
+            while (isdigit((unsigned char)*p)) {
+                p++;
+            }
+        }
+    }
+
+    // An exponent is part of the literal only when the suffix follows it.
+    if (*p == 'e' || *p == 'E') {
+        const char *q      = p + 1;
+        if (*q == '+' || *q == '-') q++;
+        const char *digits = q;
+        while (isdigit((unsigned char)*q)) {
+            q++;
+        }
+        if (q > digits && *q == 'd') {
+            p = q;
+        }
+    }
+
+    const char *numEnd = p;
+    int         isFloat = 0;
+    if (*p == 'd') {
+        isFloat = 1;
+        p++;
+    }
+
+    node->pos  = start - expr;
+    node->type = isFloat ? TK_FLOAT : TK_NUMBER;
+    node->raw  = malloc((size_t)(numEnd - start) + 1);
+    if (!node->raw) {
+        setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
+        return 0;
+    }
+    strSliceCpy(start, numEnd, node->raw);
+
+    *pp = p;
+    return 1;
+}
+
 LexerNode *lex(const char *expr, CalcError *err) {
     assert(expr);
 
@@ -29,49 +90,11 @@ LexerNode *lex(const char *expr, CalcError *err) {
         if (isspace((unsigned char)*p)) {
             p++;
             continue;
-        } else if (isdigit((unsigned char)*p)) {
-            const char *start = p;
-
-            while (isdigit((unsigned char)*p)) {
-                p++;
-            }
-
-            if (*p == '.') {
-                p++;
-                while (isdigit((unsigned char)*p)) {
-                    p++;
-                }
-            }
-
+        } else if (isdigit((unsigned char)*p) || *p == '.') {
             LexerNode node;
-            node.pos = start - expr;
-            node.type = TK_NUMBER;
-            node.raw = malloc((p - start + 1) * sizeof(char));
-            if (!node.raw) goto memfail;
-            strSliceCpy(start, p, node.raw);
-
-            nodes[length++] = node;
-            goto expand;
-        } else if (*p == '.') {
-            const char *start = p;
-
-            if (!isdigit((unsigned char)*(++p))) {
-                // single dot, syntax error.
-                p--;
-                setError(err, ERR_SYNTAX, p - expr);
+            if (!scanNumber(expr, &p, &node, err)) {
                 goto fail_cleanup;
             }
-
-            while (isdigit((unsigned char)*p)) {
-                p++;
-            }
-
-            LexerNode node;
-            node.pos = start - expr;
-            node.type = TK_NUMBER;
-            node.raw = malloc((p - start + 1) * sizeof(char));
-            if (!node.raw) goto memfail;
-            strSliceCpy(start, p, node.raw);
 
             nodes[length++] = node;
             goto expand;

@@ -172,10 +172,10 @@ BigFloat *bigFloatRound(const BigFloat *x, uint32_t prec, RoundDirection dir,
 CompareResult bigFloatCmp(const BigFloat *l, const BigFloat *r, CalcError *err);
 
 /**
- * Format a value as an exact decimal string.
+ * Format a value as the shortest decimal string that parses back to the same
+ * value at the same precision.
  *
- * Binary floating-point values have a finite decimal expansion, so this prints
- * the exact value with trailing zeros removed. No literal suffix is added.
+ * The output may use scientific notation and never carries the literal suffix.
  *
  * @param x Value to format.
  * @param err Receives the error; may be NULL.
