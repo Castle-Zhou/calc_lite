@@ -1,5 +1,7 @@
 #include "test.h"
 
+#include <assert.h>
+
 #include <num/bigint.h>
 #include <num/bigfloat.h>
 #include <util/error.h>
@@ -29,6 +31,13 @@ static BigFloat *fromDecimal(const char *s, uint32_t prec) {
     BigFloat *res = bigFloatFromBigInt(x, prec, &err);
     CHECK(res != NULL);
     freeBigInt(x);
+    return res;
+}
+
+static BigFloat *fromStr(const char *s, uint32_t prec) {
+    CalcError err = { 0 };
+    BigFloat *res = bigFloatFromStr(s, prec, &err);
+    CHECK(res != NULL);
     return res;
 }
 
@@ -137,6 +146,478 @@ static void testFromBigInt(void) {
     x = fromDecimal("0", 8);
     checkFields(x, 0, 8, 0, "0");
     freeBigFloat(x);
+}
+
+static BigFloat *fromFraction(const char *p, const char *q, uint32_t prec) {
+    CalcError err = { 0 };
+    BigInt *bp = bigIntFromStr(p, &err);
+    BigInt *bq = q ? bigIntFromStr(q, &err) : NULL;
+    CHECK(bp != NULL);
+    CHECK(!q || bq != NULL);
+
+    Rational *r = (bp && (!q || bq)) ? rationalFrom(bp, bq, &err) : NULL;
+    CHECK(r != NULL);
+
+    BigFloat *res = r ? bigFloatFromRational(r, prec, &err) : NULL;
+    CHECK(res != NULL);
+
+    freeBigInt(bp);
+    freeBigInt(bq);
+    freeRational(r);
+    return res;
+}
+
+static void checkStr(const BigFloat *x, const char *want) {
+    char *got = bigFloatToStr(x, NULL);
+    CHECK_STR(got, want);
+    free(got);
+}
+
+static void checkRoundTrip(const BigFloat *x) {
+    char *s = bigFloatToStr(x, NULL);
+    CHECK(s != NULL);
+    if (!s) return;
+
+    BigFloat *back = bigFloatFromStr(s, x->prec, NULL);
+    CHECK(back != NULL);
+    if (back) {
+        CHECK(bigFloatCmp(x, back, NULL) == CMP_EQ);
+    }
+
+    free(s);
+    freeBigFloat(back);
+}
+
+// Exact rational value of a BigFloat.
+static Rational *floatToRational(const BigFloat *f, CalcError *err) {
+    assert(f);
+
+    if (bigFloatIsZero(f)) return rationalFromI32(0, err);
+
+    BigInt *one = bigIntFromU32(1u, err);
+    if (!one) return NULL;
+
+    BigInt *p = NULL;
+    BigInt *q = NULL;
+    if (f->exp >= 0) {
+        p = bigIntShiftLeft(f->mantissa, (size_t)f->exp, err);
+    } else {
+        p = cloneBigInt(f->mantissa, err);
+        q = bigIntShiftLeft(one, (size_t)(-f->exp), err);
+    }
+    freeBigInt(one);
+
+    if (!p || (f->exp < 0 && !q)) {
+        freeBigInt(p);
+        freeBigInt(q);
+        return NULL;
+    }
+    p->sign = f->sign;
+
+    Rational *res = rationalFrom(p, q, err);
+    freeBigInt(p);
+    freeBigInt(q);
+    return res;
+}
+
+// Check that f is the correctly rounded value of exact: the error is at most
+// half an ulp, and a tie keeps an even significand.
+static void checkRounded(const BigFloat *f, const Rational *exact) {
+    CHECK(f != NULL);
+    CHECK(exact != NULL);
+    if (!f || !exact) return;
+
+    if (bigFloatIsZero(f)) {
+        CHECK(rationalIsZero(exact));
+        return;
+    }
+
+    CHECK(f->sign == 1 || f->sign == -1);
+    CHECK(bigIntBitLen(f->mantissa) == f->prec);
+
+    CalcError err  = { 0 };
+    BigInt   *one  = bigIntFromU32(1u, &err);
+    Rational *fRat = floatToRational(f, &err);
+    CHECK(fRat != NULL);
+    if (!fRat) {
+        freeBigInt(one);
+        return;
+    }
+
+    Rational *diff  = rationalSub(exact, fRat, &err);
+    Rational *adiff = diff ? rationalAbs(diff, &err) : NULL;
+    CHECK(adiff != NULL);
+    if (!adiff) {
+        freeBigInt(one);
+        freeRational(fRat);
+        freeRational(diff);
+        return;
+    }
+
+    Rational *half = NULL;
+    if (f->exp >= 1) {
+        BigInt *hp = bigIntShiftLeft(one, (size_t)(f->exp - 1), &err);
+        half = hp ? rationalFrom(hp, NULL, &err) : NULL;
+        freeBigInt(hp);
+    } else if (f->exp == 0) {
+        BigInt *hp = bigIntFromU32(1u, &err);
+        BigInt *hq = bigIntFromU32(2u, &err);
+        half = (hp && hq) ? rationalFrom(hp, hq, &err) : NULL;
+        freeBigInt(hp);
+        freeBigInt(hq);
+    } else {
+        BigInt *hp = bigIntFromU32(1u, &err);
+        BigInt *hq = bigIntShiftLeft(one, (size_t)(1 - f->exp), &err);
+        half = (hp && hq) ? rationalFrom(hp, hq, &err) : NULL;
+        freeBigInt(hp);
+        freeBigInt(hq);
+    }
+    CHECK(half != NULL);
+
+    if (half) {
+        CompareResult cmp = rationalCmp(adiff, half, &err);
+        CHECK(cmp != CMP_GT);
+        if (cmp == CMP_EQ) CHECK(bigIntIsEven(f->mantissa));
+    }
+
+    freeBigInt(one);
+    freeRational(fRat);
+    freeRational(diff);
+    freeRational(adiff);
+    freeRational(half);
+}
+
+static void testArithmeticAgainstRational(void) {
+    for (int i = 0; i < 200; i++) {
+        CalcError err = { 0 };
+
+        int32_t  xn = (int32_t)(nextRandom() % 2001u) - 1000;
+        uint32_t xd = 1u + (uint32_t)(nextRandom() % 100u);
+        int32_t  yn = (int32_t)(nextRandom() % 2001u) - 1000;
+        uint32_t yd = 1u + (uint32_t)(nextRandom() % 100u);
+        uint32_t px = 2u + (uint32_t)(nextRandom() % 63u);
+        uint32_t py = 2u + (uint32_t)(nextRandom() % 63u);
+        uint32_t target = px > py ? px : py;
+
+        BigInt   *bxn = bigIntFromI32(xn, &err);
+        BigInt   *bxd = bigIntFromU32(xd, &err);
+        BigInt   *byn = bigIntFromI32(yn, &err);
+        BigInt   *byd = bigIntFromU32(yd, &err);
+        Rational *x   = (bxn && bxd) ? rationalFrom(bxn, bxd, &err) : NULL;
+        Rational *y   = (byn && byd) ? rationalFrom(byn, byd, &err) : NULL;
+
+        BigFloat *fx = x ? bigFloatFromRational(x, px, &err) : NULL;
+        BigFloat *fy = y ? bigFloatFromRational(y, py, &err) : NULL;
+        CHECK(fx != NULL);
+        CHECK(fy != NULL);
+
+        Rational *fxRat = fx ? floatToRational(fx, &err) : NULL;
+        Rational *fyRat = fy ? floatToRational(fy, &err) : NULL;
+        CHECK(fxRat != NULL);
+        CHECK(fyRat != NULL);
+
+        Rational *exact = (fxRat && fyRat) ? rationalAdd(fxRat, fyRat, &err) : NULL;
+        BigFloat *f     = (fx && fy) ? bigFloatAdd(fx, fy, &err) : NULL;
+        CHECK(f != NULL);
+        if (f && exact) {
+            CHECK(f->prec == target);
+            checkRounded(f, exact);
+        }
+        freeRational(exact);
+        freeBigFloat(f);
+
+        exact = (fxRat && fyRat) ? rationalSub(fxRat, fyRat, &err) : NULL;
+        f     = (fx && fy) ? bigFloatSub(fx, fy, &err) : NULL;
+        CHECK(f != NULL);
+        if (f && exact) {
+            CHECK(f->prec == target);
+            checkRounded(f, exact);
+        }
+        freeRational(exact);
+        freeBigFloat(f);
+
+        exact = (fxRat && fyRat) ? rationalMul(fxRat, fyRat, &err) : NULL;
+        f     = (fx && fy) ? bigFloatMul(fx, fy, &err) : NULL;
+        CHECK(f != NULL);
+        if (f && exact) {
+            CHECK(f->prec == target);
+            checkRounded(f, exact);
+        }
+        freeRational(exact);
+        freeBigFloat(f);
+
+        if (fyRat && !rationalIsZero(fyRat)) {
+            exact = rationalDiv(fxRat, fyRat, &err);
+            f     = bigFloatDiv(fx, fy, &err);
+            CHECK(f != NULL);
+            if (f && exact) {
+                CHECK(f->prec == target);
+                checkRounded(f, exact);
+            }
+            freeRational(exact);
+            freeBigFloat(f);
+        }
+
+        freeRational(fxRat);
+        freeRational(fyRat);
+        freeBigFloat(fx);
+        freeBigFloat(fy);
+        freeRational(x);
+        freeRational(y);
+        freeBigInt(bxn);
+        freeBigInt(bxd);
+        freeBigInt(byn);
+        freeBigInt(byd);
+    }
+}
+
+static void testRoundingAgainstRational(void) {
+    for (int i = 0; i < 500; i++) {
+        CalcError err = { 0 };
+
+        int32_t  num  = (int32_t)(nextRandom() % 2001u) - 1000;
+        uint32_t den  = 1u + (uint32_t)(nextRandom() % 1000u);
+        uint32_t prec = 2u + (uint32_t)(nextRandom() % 63u);
+
+        BigInt   *bp = bigIntFromI32(num, &err);
+        BigInt   *bq = bigIntFromU32(den, &err);
+        Rational *x  = (bp && bq) ? rationalFrom(bp, bq, &err) : NULL;
+        CHECK(x != NULL);
+
+        BigFloat *f = x ? bigFloatFromRational(x, prec, &err) : NULL;
+        CHECK(f != NULL);
+        if (f && x) checkRounded(f, x);
+
+        freeBigFloat(f);
+        freeRational(x);
+        freeBigInt(bp);
+        freeBigInt(bq);
+    }
+}
+
+static void testFromRational(void) {
+    BigFloat *x = fromFraction("1", "2", 8);
+    checkFields(x, 1, 8, -8, "128");
+    checkStr(x, "0.5");
+    freeBigFloat(x);
+
+    x = fromFraction("1", "4", 8);
+    checkFields(x, 1, 8, -9, "128");
+    checkStr(x, "0.25");
+    freeBigFloat(x);
+
+    x = fromFraction("3", "4", 8);
+    checkFields(x, 1, 8, -8, "192");
+    checkStr(x, "0.75");
+    freeBigFloat(x);
+
+    x = fromFraction("-3", "4", 8);
+    checkFields(x, -1, 8, -8, "192");
+    checkStr(x, "-0.75");
+    freeBigFloat(x);
+
+    // 1/3 is not binary-exact; at 8 bits it is 171 * 2^-9.
+    x = fromFraction("1", "3", 8);
+    checkFields(x, 1, 8, -9, "171");
+    checkStr(x, "0.333984375");
+    freeBigFloat(x);
+
+    // 1/10 at 8 bits is 205 * 2^-11.
+    x = fromFraction("1", "10", 8);
+    checkFields(x, 1, 8, -11, "205");
+    checkStr(x, "0.10009765625");
+    freeBigFloat(x);
+
+    x = fromFraction("1", "1024", 8);
+    checkFields(x, 1, 8, -17, "128");
+    checkStr(x, "0.0009765625");
+    freeBigFloat(x);
+
+    x = fromFraction("0", "1", 8);
+    checkFields(x, 0, 8, 0, "0");
+    checkStr(x, "0");
+    freeBigFloat(x);
+}
+
+static void testArithmetic(void) {
+    BigFloat *half = fromFraction("1", "2", 8);
+    BigFloat *quarter = fromFraction("1", "4", 8);
+
+    BigFloat *r = bigFloatAdd(half, quarter, NULL);
+    checkFields(r, 1, 8, -8, "192");
+    checkStr(r, "0.75");
+    freeBigFloat(r);
+
+    r = bigFloatSub(half, quarter, NULL);
+    checkFields(r, 1, 8, -9, "128");
+    checkStr(r, "0.25");
+    freeBigFloat(r);
+
+    r = bigFloatMul(half, quarter, NULL);
+    checkFields(r, 1, 8, -10, "128");
+    checkStr(r, "0.125");
+    freeBigFloat(r);
+
+    r = bigFloatDiv(half, quarter, NULL);
+    checkFields(r, 1, 8, -6, "128");
+    checkStr(r, "2");
+    freeBigFloat(r);
+
+    r = bigFloatDiv(quarter, half, NULL);
+    checkFields(r, 1, 8, -8, "128");
+    checkStr(r, "0.5");
+    freeBigFloat(r);
+
+    // 1/3 + 1/3 is 2/3; both operands round to 171 * 2^-9.
+    BigFloat *third = fromFraction("1", "3", 8);
+    r = bigFloatAdd(third, third, NULL);
+    checkFields(r, 1, 8, -8, "171");
+    checkStr(r, "0.66796875");
+    freeBigFloat(r);
+
+    r = bigFloatDiv(third, third, NULL);
+    checkFields(r, 1, 8, -7, "128");
+    checkStr(r, "1");
+    freeBigFloat(r);
+
+    BigFloat *three = fromFraction("3", "1", 8);
+    r = bigFloatMul(third, three, NULL);
+    checkFields(r, 1, 8, -7, "128");
+    checkStr(r, "1");
+    freeBigFloat(r);
+
+    // the result takes the larger operand precision.
+    BigFloat *quarterWide = fromFraction("1", "4", 16);
+    r = bigFloatAdd(half, quarterWide, NULL);
+    CHECK(r != NULL);
+    if (r) {
+        CHECK(r->prec == 16);
+        checkStr(r, "0.75");
+    }
+    freeBigFloat(r);
+
+    BigFloat *negHalf = fromFraction("-1", "2", 8);
+    r = bigFloatAdd(negHalf, quarter, NULL);
+    checkStr(r, "-0.25");
+    freeBigFloat(r);
+
+    BigFloat *zero = fromFraction("0", "1", 8);
+    r = bigFloatAdd(zero, half, NULL);
+    checkFields(r, 1, 8, -8, "128");
+    freeBigFloat(r);
+
+    r = bigFloatMul(negHalf, zero, NULL);
+    checkFields(r, 0, 8, 0, "0");
+    freeBigFloat(r);
+
+    r = bigFloatSub(half, half, NULL);
+    checkFields(r, 0, 8, 0, "0");
+    freeBigFloat(r);
+
+    freeBigFloat(half);
+    freeBigFloat(quarter);
+    freeBigFloat(quarterWide);
+    freeBigFloat(third);
+    freeBigFloat(three);
+    freeBigFloat(negHalf);
+    freeBigFloat(zero);
+}
+
+static void testFromStr(void) {
+    BigFloat *x = bigFloatFromStr("1.5", 8, NULL);
+    checkFields(x, 1, 8, -7, "192");
+    checkStr(x, "1.5");
+    freeBigFloat(x);
+
+    x = bigFloatFromStr("0.25", 8, NULL);
+    checkFields(x, 1, 8, -9, "128");
+    checkStr(x, "0.25");
+    freeBigFloat(x);
+
+    x = bigFloatFromStr("1e3", 8, NULL);
+    checkFields(x, 1, 8, 2, "250");
+    checkStr(x, "1000");
+    freeBigFloat(x);
+
+    x = bigFloatFromStr("1.5e0", 8, NULL);
+    checkFields(x, 1, 8, -7, "192");
+    checkStr(x, "1.5");
+    freeBigFloat(x);
+
+    x = bigFloatFromStr("-1.5E1", 8, NULL);
+    checkFields(x, -1, 8, -4, "240");
+    checkStr(x, "-15");
+    freeBigFloat(x);
+
+    x = bigFloatFromStr("1e-3", 32, NULL);
+    CHECK(x != NULL);
+    if (x) checkRoundTrip(x);
+    freeBigFloat(x);
+
+    x = bigFloatFromStr("0.1", 32, NULL);
+    CHECK(x != NULL);
+    if (x) checkRoundTrip(x);
+    freeBigFloat(x);
+}
+
+static void testToStr(void) {
+    BigFloat *x = fromFraction("1", "3", 8);
+    checkStr(x, "0.333984375");
+    checkRoundTrip(x);
+    freeBigFloat(x);
+
+    x = fromFraction("1", "10", 8);
+    checkStr(x, "0.10009765625");
+    checkRoundTrip(x);
+    freeBigFloat(x);
+
+    x = fromFraction("1", "1024", 8);
+    checkStr(x, "0.0009765625");
+    checkRoundTrip(x);
+    freeBigFloat(x);
+
+    x = fromStr("1267650600228229401496703205376", 8);  // 2^100
+    checkStr(x, "1267650600228229401496703205376");
+    checkRoundTrip(x);
+    freeBigFloat(x);
+
+    x = fromFraction("0", "1", 8);
+    checkStr(x, "0");
+    freeBigFloat(x);
+}
+
+static void testArithmeticErrors(void) {
+    BigFloat *one = fromFraction("1", "1", 8);
+    BigFloat *zero = fromFraction("0", "1", 8);
+
+    CalcError err = { 0 };
+    BigFloat *r = bigFloatDiv(one, zero, &err);
+    CHECK(r == NULL);
+    CHECK(err.kind == ERR_DIV_BY_ZERO);
+    freeBigFloat(r);
+
+    err = (CalcError){ 0 };
+    r = bigFloatFromStr("", 8, &err);
+    CHECK(r == NULL);
+    CHECK(err.kind == ERR_SYNTAX);
+
+    err = (CalcError){ 0 };
+    r = bigFloatFromStr("1e", 8, &err);
+    CHECK(r == NULL);
+    CHECK(err.kind == ERR_SYNTAX);
+
+    err = (CalcError){ 0 };
+    r = bigFloatFromStr("1.2.3", 8, &err);
+    CHECK(r == NULL);
+    CHECK(err.kind == ERR_SYNTAX);
+
+    err = (CalcError){ 0 };
+    r = bigFloatFromStr("1e1000001", 8, &err);
+    CHECK(r == NULL);
+    CHECK(err.kind == ERR_OVERFLOW);
+
+    freeBigFloat(one);
+    freeBigFloat(zero);
 }
 
 static void testCloneNegAbs(void) {
@@ -395,10 +876,17 @@ static void testErrors(void) {    CalcError err = { 0 };
 int main(void) {
     testFromI32();
     testFromBigInt();
+    testFromRational();
+    testArithmetic();
+    testFromStr();
+    testToStr();
+    testArithmeticErrors();
     testCloneNegAbs();
     testRound();
     testCmp();
     testRoundReference();
+    testArithmeticAgainstRational();
+    testRoundingAgainstRational();
     testErrors();
     return calcTestReport("test_bigfloat");
 }

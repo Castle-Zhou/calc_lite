@@ -3,6 +3,7 @@
 
 #include <util/error.h>
 #include <num/bigint.h>
+#include <num/rational.h>
 
 /** Default number of significant bits of a BigFloat. */
 #define BIGFLOAT_DEFAULT_PREC 256u
@@ -19,7 +20,7 @@
  * For a non-zero value, mantissa is positive and has exactly prec significant
  * bits (its highest bit is 1). Zero has sign 0, exp 0 and a zero mantissa.
  * The precision is carried by each value, so values of different precision can
- * coexist; binary operations created later will use the larger precision.
+ * coexist; binary operations use the larger precision.
  */
 typedef struct BigFloat {
     int sign;
@@ -47,6 +48,33 @@ BigFloat *bigFloatFromI32(int32_t x, uint32_t prec, CalcError *err);
  * @return The new value rounded to prec bits, or NULL.
  */
 BigFloat *bigFloatFromBigInt(const BigInt *x, uint32_t prec, CalcError *err);
+
+/**
+ * Build a value from an exact rational.
+ * @param x Value to convert; it stays owned by the caller.
+ * @param prec Number of significant bits, within
+ *     [BIGFLOAT_MIN_PREC, BIGFLOAT_MAX_PREC].
+ * @param err Receives the error; may be NULL.
+ * @return The new value rounded to prec bits, or NULL.
+ */
+BigFloat *bigFloatFromRational(const Rational *x, uint32_t prec, CalcError *err);
+
+/**
+ * Parse a decimal floating-point literal.
+ *
+ * The accepted form is an optional sign, digits with at most one '.', and an
+ * optional decimal exponent introduced by 'e' or 'E'. The suffix used by the
+ * expression language is not part of this string.
+ *
+ * @param s Literal text.
+ * @param prec Number of significant bits, within
+ *     [BIGFLOAT_MIN_PREC, BIGFLOAT_MAX_PREC].
+ * @param err Receives the error; may be NULL.
+ * @return The new value rounded to prec bits, or NULL with ERR_SYNTAX for a
+ *     malformed literal or ERR_OVERFLOW for an exponent outside the supported
+ *     range.
+ */
+BigFloat *bigFloatFromStr(const char *s, uint32_t prec, CalcError *err);
 
 /**
  * Deep-copy a value.
@@ -86,6 +114,42 @@ BigFloat *bigFloatNeg(const BigFloat *x, CalcError *err);
 BigFloat *bigFloatAbs(const BigFloat *x, CalcError *err);
 
 /**
+ * Add two values. The result uses the larger of the two precisions.
+ * @param l Left operand.
+ * @param r Right operand.
+ * @param err Receives the error; may be NULL.
+ * @return A fresh value, or NULL.
+ */
+BigFloat *bigFloatAdd(const BigFloat *l, const BigFloat *r, CalcError *err);
+
+/**
+ * Subtract r from l. The result uses the larger of the two precisions.
+ * @param l Left operand.
+ * @param r Right operand.
+ * @param err Receives the error; may be NULL.
+ * @return A fresh value, or NULL.
+ */
+BigFloat *bigFloatSub(const BigFloat *l, const BigFloat *r, CalcError *err);
+
+/**
+ * Multiply two values. The result uses the larger of the two precisions.
+ * @param l Left operand.
+ * @param r Right operand.
+ * @param err Receives the error; may be NULL.
+ * @return A fresh value, or NULL.
+ */
+BigFloat *bigFloatMul(const BigFloat *l, const BigFloat *r, CalcError *err);
+
+/**
+ * Divide l by r. The result uses the larger of the two precisions.
+ * @param l Dividend.
+ * @param r Divisor.
+ * @param err Receives the error; may be NULL.
+ * @return A fresh value, or NULL. A zero divisor fails with ERR_DIV_BY_ZERO.
+ */
+BigFloat *bigFloatDiv(const BigFloat *l, const BigFloat *r, CalcError *err);
+
+/**
  * Round x to a new precision.
  * @param x Value to round; it stays owned by the caller.
  * @param prec Target number of significant bits, within
@@ -106,5 +170,17 @@ BigFloat *bigFloatRound(const BigFloat *x, uint32_t prec, RoundDirection dir,
  * @return CMP_LT, CMP_EQ or CMP_GT.
  */
 CompareResult bigFloatCmp(const BigFloat *l, const BigFloat *r, CalcError *err);
+
+/**
+ * Format a value as an exact decimal string.
+ *
+ * Binary floating-point values have a finite decimal expansion, so this prints
+ * the exact value with trailing zeros removed. No literal suffix is added.
+ *
+ * @param x Value to format.
+ * @param err Receives the error; may be NULL.
+ * @return A newly allocated string owned by the caller, or NULL.
+ */
+char *bigFloatToStr(const BigFloat *x, CalcError *err);
 
 #endif // NUM_BIGFLOAT_H
