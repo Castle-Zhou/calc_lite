@@ -76,7 +76,7 @@ static ASTNode *parseExpr(Parser *parser, int minPriority, CalcError *err) {
             return NULL;
         }
 
-        ASTNode *node = newOperatorNode(def->fn, def->arity, opToken->pos, err);
+        ASTNode *node = newOpNode(def->fn, def->arity, opToken->pos, err);
         if (!node) {
             freeASTNode(acc);
             freeASTNode(rhs);
@@ -108,7 +108,7 @@ static ASTNode *parseUnary(Parser *parser, CalcError *err) {
     ASTNode *operand = parseExpr(parser, def->priority, err);
     if (!operand) return NULL;
 
-    ASTNode *node = newOperatorNode(def->fn, def->arity, token->pos, err);
+    ASTNode *node = newOpNode(def->fn, def->arity, token->pos, err);
     if (!node) {
         freeASTNode(operand);
         return NULL;

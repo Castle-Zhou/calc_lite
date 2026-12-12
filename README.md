@@ -12,7 +12,7 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-测试分为大整数、有理数、表达式求值、命令行输出四个目标。
+测试分为大整数、有理数、浮点、表达式求值、命令行输出五个目标。
 
 ## 运行
 
@@ -114,7 +114,7 @@ src/
   calc.c calc.h      求值流水线入口
   cli.c cli.h        命令行输出，runOnce 在这里
   calc/              lexer、parser、AST、运算符表
-  num/               bigint、rational、calcnum
+  num/               bigint、rational、bigfloat、calcnum
   util/              错误与字符串工具
 tests/               单元测试
 calc_single.c        单文件参考实现，默认不构建
@@ -122,3 +122,5 @@ calc_lite.c          单文件参考实现，默认不构建
 ```
 
 单文件版本可以单独构建，例如 `cmake --build build --target calc_single`。
+
+`num/bigfloat.c` 提供独立的二进制高精度浮点数 `BigFloat`，目前尚未接入表达式求值。

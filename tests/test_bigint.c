@@ -480,6 +480,96 @@ static void testCmp(void) {
     freeBigInt(x);
 }
 
+static void checkShift(const char *in, size_t bits, const char *wantLeft,
+                       const char *wantRight) {
+    CalcError err = { 0 };
+    BigInt *x = fromStr(in);
+    BigInt *l = bigIntShiftLeft(x, bits, &err);
+    BigInt *r = bigIntShiftRight(x, bits, &err);
+
+    CHECK(l != NULL);
+    CHECK(r != NULL);
+    if (l) checkVal(l, wantLeft);
+    if (r) checkVal(r, wantRight);
+
+    freeBigInt(l);
+    freeBigInt(r);
+    freeBigInt(x);
+}
+
+static void testShift(void) {
+    checkShift("0", 0, "0", "0");
+    checkShift("0", 1, "0", "0");
+    checkShift("0", 100, "0", "0");
+
+    checkShift("1", 0, "1", "1");
+    checkShift("1", 1, "2", "0");
+    checkShift("1", 31, "2147483648", "0");
+    checkShift("1", 32, "4294967296", "0");
+    checkShift("1", 33, "8589934592", "0");
+    checkShift("1", 63, "9223372036854775808", "0");
+    checkShift("1", 64, "18446744073709551616", "0");
+    checkShift("1", 96, "79228162514264337593543950336", "0");
+    checkShift("1", 100, "1267650600228229401496703205376", "0");
+
+    checkShift("3", 1, "6", "1");
+    checkShift("-3", 1, "-6", "-1");
+    checkShift("5", 1, "10", "2");
+    checkShift("-5", 0, "-5", "-5");
+
+    checkShift("4294967295", 1, "8589934590", "2147483647");
+    checkShift("4294967297", 4, "68719476752", "268435456");
+    checkShift("18446744073709551616", 32, "79228162514264337593543950336",
+               "4294967296");
+    checkShift("18446744073709551616", 64,
+               "340282366920938463463374607431768211456", "1");
+    checkShift("18446744073709551616", 65,
+               "680564733841876926926749214863536422912", "0");
+    checkShift("1267650600228229401496703205376", 37,
+               "174224571863520493293247799005065324265472",
+               "9223372036854775808");
+    checkShift("123456789012345678901234567890", 37,
+               "16967771880870298596087029859591735214080",
+               "898266364037013255");
+
+    // shifting all bits out is a valid zero, not an error.
+    CalcError err = { 0 };
+    BigInt *x = fromStr("1");
+    BigInt *r = bigIntShiftRight(x, SIZE_MAX, &err);
+    CHECK(r != NULL);
+    if (r) checkVal(r, "0");
+    freeBigInt(r);
+    freeBigInt(x);
+}
+
+static void testAnyBitBelow(void) {
+    BigInt *x = fromStr("5");  // 101
+    CHECK(bigIntTestAnyBitBelow(x, 0) == 0);
+    CHECK(bigIntTestAnyBitBelow(x, 1) == 1);
+    CHECK(bigIntTestAnyBitBelow(x, 2) == 1);
+    CHECK(bigIntTestAnyBitBelow(x, 3) == 1);
+    CHECK(bigIntTestAnyBitBelow(x, 4) == 1);
+    CHECK(bigIntTestAnyBitBelow(x, 100) == 1);
+    freeBigInt(x);
+
+    x = fromStr("0");
+    CHECK(bigIntTestAnyBitBelow(x, 0) == 0);
+    CHECK(bigIntTestAnyBitBelow(x, 100) == 0);
+    freeBigInt(x);
+
+    x = fromStr("18446744073709551616");  // 2^64
+    CHECK(bigIntTestAnyBitBelow(x, 0) == 0);
+    CHECK(bigIntTestAnyBitBelow(x, 64) == 0);
+    CHECK(bigIntTestAnyBitBelow(x, 65) == 1);
+    CHECK(bigIntTestAnyBitBelow(x, 1000) == 1);
+    freeBigInt(x);
+
+    x = fromStr("-5");
+    CHECK(bigIntTestAnyBitBelow(x, 1) == 1);
+    CHECK(bigIntTestAnyBitBelow(x, 100) == 1);
+    freeBigInt(x);
+}
+
 int main(void) {
     testArithmetic();
     testBigValues();
@@ -493,5 +583,7 @@ int main(void) {
     testRandomSmall();
     testDivModInvariant();
     testCmp();
+    testShift();
+    testAnyBitBelow();
     return calcTestReport("test_bigint");
 }

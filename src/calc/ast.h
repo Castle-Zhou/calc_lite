@@ -9,8 +9,8 @@
  * Kind of an abstract syntax tree node.
  */
 typedef enum ASTKind {
-    AST_NUMBER,
-    AST_OPERATOR,
+    AST_KIND_NUMBER,
+    AST_KIND_OPERATOR,
 } ASTKind;
 
 /**
@@ -24,7 +24,7 @@ typedef struct ASTNode {
     /** Position of the token in the source expression. */
     int pos;
     union {
-        /** Value of an AST_NUMBER node. */
+        /** Value of an AST_KIND_NUMBER node. */
         CalcNum *num;
         struct {
             /** Function that evaluates the operator. */
@@ -55,7 +55,7 @@ ASTNode *newNumberNode(CalcNum *num, int pos, CalcError *err);
  * @param err Receives the error; may be NULL.
  * @return The new node, or NULL with ERR_OUT_OF_MEMORY.
  */
-ASTNode *newOperatorNode(OpFn fn, int arity, int pos, CalcError *err);
+ASTNode *newOpNode(OpFn fn, int arity, int pos, CalcError *err);
 
 /**
  * Evaluate an AST subtree.

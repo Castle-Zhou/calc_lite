@@ -627,6 +627,66 @@ BigInt *bigIntScale10(const BigInt *x, const uint32_t k, CalcError *err) {
     return res;
 }
 
+BigInt *bigIntShiftLeft(const BigInt *x, size_t bits, CalcError *err) {
+    assert(x);
+
+    size_t n = bigIntLength(x);
+    if (n == 0) return bigIntFromI32(0, err);
+
+    size_t words = bits / 32;
+    size_t shift = bits % 32;
+
+    // one spare limb for the bits carried out of the top limb.
+    if (words > SIZE_MAX - n - 1) {
+        setError(err, ERR_OVERFLOW, ERR_POS_UNKNOWN);
+        return NULL;
+    }
+
+    size_t count = n + words + (shift ? 1 : 0);
+    BigInt *res = newBigInt(count, err);
+    if (!res) return NULL;
+
+    for (size_t i = 0; i < n; i++) {
+        uint64_t v = (uint64_t)bigIntLimb(x, i) << shift;
+        res->limbs[i + words] |= (uint32_t)v;
+        if (shift) {
+            res->limbs[i + words + 1] |= (uint32_t)(v >> 32);
+        }
+    }
+
+    res->n    = count;
+    res->sign = x->sign;
+    bigIntNormalize(res);
+    return res;
+}
+
+BigInt *bigIntShiftRight(const BigInt *x, size_t bits, CalcError *err) {
+    assert(x);
+
+    size_t n = bigIntLength(x);
+    size_t words = bits / 32;
+    size_t shift = bits % 32;
+
+    if (words >= n) return bigIntFromI32(0, err);
+
+    size_t count = n - words;
+    BigInt *res = newBigInt(count, err);
+    if (!res) return NULL;
+
+    for (size_t i = words; i < n; i++) {
+        uint32_t v = bigIntLimb(x, i) >> shift;
+        if (shift && i + 1 < n) {
+            v |= bigIntLimb(x, i + 1) << (32 - shift);
+        }
+        res->limbs[i - words] = v;
+    }
+
+    res->n    = count;
+    res->sign = x->sign;
+    bigIntNormalize(res);
+    return res;
+}
+
 static CompareResult bigIntAbsCmp(const BigInt *l, const BigInt *r) {
     assert(l && r);
     size_t ln = bigIntLength(l);
@@ -700,6 +760,27 @@ int bigIntTestBit(const BigInt *x, size_t bit) {
     size_t w = bit / 32;
     if (w >= bigIntLength(x)) return 0;
     return (int)((bigIntLimb(x, w) >> (bit % 32)) & 1u);
+}
+
+int bigIntTestAnyBitBelow(const BigInt *x, size_t bit) {
+    assert(x);
+
+    size_t n     = bigIntLength(x);
+    size_t full  = bit / 32;
+    size_t rem   = bit % 32;
+
+    if (full > n) full = n;
+
+    for (size_t i = 0; i < full; i++) {
+        if (bigIntLimb(x, i)) return 1;
+    }
+
+    if (rem && full < n) {
+        uint32_t mask = ((uint32_t)1 << rem) - 1u;
+        if (bigIntLimb(x, full) & mask) return 1;
+    }
+
+    return 0;
 }
 
 size_t bigIntBitLen(const BigInt *x) {

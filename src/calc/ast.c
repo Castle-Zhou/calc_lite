@@ -14,13 +14,13 @@ ASTNode *newNumberNode(CalcNum *num, int pos, CalcError *err) {
         return NULL;
     }
 
-    node->kind = AST_NUMBER;
+    node->kind = AST_KIND_NUMBER;
     node->pos = pos;
     node->as.num = num;
     return node;
 }
 
-ASTNode *newOperatorNode(OpFn fn, int arity, int pos, CalcError *err) {
+ASTNode *newOpNode(OpFn fn, int arity, int pos, CalcError *err) {
     assert(fn);
     assert(arity > 0);
 
@@ -37,7 +37,7 @@ ASTNode *newOperatorNode(OpFn fn, int arity, int pos, CalcError *err) {
         return NULL;
     }
 
-    node->kind = AST_OPERATOR;
+    node->kind = AST_KIND_OPERATOR;
     node->pos = pos;
     node->as.op.fn = fn;
     node->as.op.arity = arity;
@@ -49,10 +49,10 @@ CalcNum *evaluate(const ASTNode *curr, CalcError *err) {
     assert(curr);
 
     switch (curr->kind) {
-    case AST_NUMBER:
+    case AST_KIND_NUMBER:
         return calcNumClone(curr->as.num, err);
 
-    case AST_OPERATOR: {
+    case AST_KIND_OPERATOR: {
         int arity = curr->as.op.arity;
 
         CalcNum **nums = malloc((size_t)arity * sizeof(CalcNum *));
@@ -92,11 +92,11 @@ void freeASTNode(ASTNode *node) {
     if (!node) return;
 
     switch (node->kind) {
-    case AST_NUMBER:
+    case AST_KIND_NUMBER:
         calcNumFree(node->as.num);
         break;
 
-    case AST_OPERATOR:
+    case AST_KIND_OPERATOR:
         for (int i = 0; i < node->as.op.arity; i++) {
             freeASTNode(node->as.op.children[i]);
         }

@@ -7,9 +7,13 @@
 #include <stdint.h>
 
 typedef enum RoundDirection {
+    /** Round to nearest; ties go to the value with an even last digit. */
     RD_NEAREST_EVEN,
+    /** Round toward negative infinity. */
     RD_DOWN,
+    /** Round toward positive infinity. */
     RD_UP,
+    /** Round toward zero. */
     RD_TOWARD_ZERO,
 } RoundDirection;
 
@@ -136,6 +140,25 @@ BigInt *bigIntPowU32(const BigInt *x, const uint32_t n, const size_t maxBits, Ca
 BigInt *bigIntScale10(const BigInt *x, const uint32_t k, CalcError *err);
 
 /**
+ * Shift x left by bits, multiplying it by 2^bits.
+ * @param x Value to shift.
+ * @param bits Number of bit positions to shift.
+ * @param err Receives the error; may be NULL.
+ * @return A fresh value, or NULL when out of memory or the result is too
+ *     large to address.
+ */
+BigInt *bigIntShiftLeft(const BigInt *x, size_t bits, CalcError *err);
+
+/**
+ * Shift x right by bits, dividing it by 2^bits and truncating toward zero.
+ * @param x Value to shift.
+ * @param bits Number of bit positions to shift.
+ * @param err Receives the error; may be NULL.
+ * @return A fresh value, or NULL when out of memory.
+ */
+BigInt *bigIntShiftRight(const BigInt *x, size_t bits, CalcError *err);
+
+/**
  * Negate x.
  * @param x Operand.
  * @param err Receives the error; may be NULL.
@@ -189,6 +212,14 @@ int bigIntIsEven(const BigInt *x);
  * @return 1 when the bit is set, 0 otherwise (including out-of-range bits).
  */
 int bigIntTestBit(const BigInt *x, size_t bit);
+
+/**
+ * Test whether any set bit of the magnitude of x has an index below bit.
+ * @param x Operand.
+ * @param bit Exclusive upper bound on the bit indices.
+ * @return Non-zero when some bit below bit is set.
+ */
+int bigIntTestAnyBitBelow(const BigInt *x, size_t bit);
 
 /**
  * Report whether x is zero.
