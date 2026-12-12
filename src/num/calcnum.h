@@ -108,6 +108,19 @@ CalcNum *opMul(CalcNum **nums, int arity, CalcError *err);
 CalcNum *opDiv(CalcNum **nums, int arity, CalcError *err);
 
 /**
+ * Raise the first operand to the second one.
+ *
+ * This first implementation supports integer Rational exponents exactly. A
+ * non-integer exponent currently fails with ERR_UNDEFINED.
+ *
+ * @param nums Operands in evaluation order; every entry must be non-NULL.
+ * @param arity Number of operands; must be 2.
+ * @param err Receives the error; may be NULL.
+ * @return A fresh value, or NULL.
+ */
+CalcNum *opPow(CalcNum **nums, int arity, CalcError *err);
+
+/**
  * Deep-copy a value.
  * @param num Value to copy.
  * @param err Receives the error; may be NULL.

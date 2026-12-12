@@ -739,6 +739,16 @@ CompareResult bigIntCmpU32(const BigInt *l, const uint32_t r) {
     return cmpU32(bigIntLimb(l, 0), r);
 }
 
+int bigIntToU32(const BigInt *x, uint32_t *out) {
+    assert(x && out);
+
+    size_t n = bigIntLength(x);
+    if (x->sign < 0 || n > 1) return 0;
+
+    *out = n ? bigIntLimb(x, 0) : 0;
+    return 1;
+}
+
 CompareResult bigIntCmpI32(const BigInt *l, const int32_t r) {
     assert(l);
     if (l->sign < 0 && r > 0) return CMP_LT;

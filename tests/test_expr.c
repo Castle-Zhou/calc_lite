@@ -161,6 +161,27 @@ static void testPrecisionErrors(void) {
     calcNumFree(res);
 }
 
+static void testPowers(void) {
+    checkExpr("2^3", "8");
+    checkExpr("2^0", "1");
+    checkExpr("2^-2", "0.25");
+    checkExpr("(-2)^3", "-8");
+    checkExpr("(-2)^-3", "-0.125");
+    checkExpr("2^3^2", "512");
+    checkExpr("-2^2", "-4");
+    checkExpr("2*3^2", "18");
+    checkExpr("(1/2)^3", "0.125");
+    checkExpr("(1/2)^-2", "4");
+    checkExpr("0^2", "0");
+    checkExpr("2d^3", "8d");
+    checkExpr("2d^-2", "0.25d");
+    checkExpr("2d^0", "1d");
+
+    checkExprError("0^0", ERR_UNDEFINED);
+    checkExprError("0^-1", ERR_DIV_BY_ZERO);
+    checkExprError("4^(1/2)", ERR_UNDEFINED);
+}
+
 static void testNullError(void) {
     // the error slot is optional; failing paths must not touch it.
     CalcNum *res = calculate("1/0", NULL);
@@ -233,6 +254,7 @@ int main(void) {
     testErrors();
     testFloats();
     testPrecisionErrors();
+    testPowers();
     testErrorClasses();
     testNullError();
     testOwnership();

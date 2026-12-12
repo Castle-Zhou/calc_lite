@@ -197,6 +197,29 @@ static void testFloatTokens(void) {
     checkLexError(".", ERR_SYNTAX, 0);
 }
 
+static void testPower(void) {
+    ASTNode *root = parseString("2^3^2");
+    checkOperator(root, opPow, 2);
+    checkNumber(opChild(root, 0), "2");
+    checkOperator(opChild(root, 1), opPow, 2);
+    freeASTNode(root);
+
+    root = parseString("-2^2");
+    checkOperator(root, opSub, 1);
+    checkOperator(opChild(root, 0), opPow, 2);
+    freeASTNode(root);
+
+    root = parseString("2^-2");
+    checkOperator(root, opPow, 2);
+    checkOperator(opChild(root, 1), opSub, 1);
+    freeASTNode(root);
+
+    root = parseString("2*3^2");
+    checkOperator(root, opMul, 2);
+    checkOperator(opChild(root, 1), opPow, 2);
+    freeASTNode(root);
+}
+
 static void testParentheses(void) {    ASTNode *root = parseString("((1))");
     checkNumber(root, "1");
     freeASTNode(root);
@@ -223,6 +246,7 @@ int main(void) {
     testPrecedence();
     testAssociativity();
     testPrefix();
+    testPower();
     testFloatLiterals();
     testFloatTokens();
     testParentheses();

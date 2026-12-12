@@ -7,6 +7,8 @@
 #include <num/bigfloat.h>
 #include <num/calcnum.h>
 
+#define CALC_POW_MAX_BITS 1000000u
+
 // an operator needs at least one operand and every operand must be present.
 static int checkOperands(CalcNum **nums, int arity, CalcError *err) {
     if (!nums || arity <= 0) {
@@ -244,6 +246,156 @@ CalcNum *opDiv(CalcNum **nums, int arity, CalcError *err) {
         return foldRational(nums, arity, rationalDiv, err);
     }
     return foldFloat(nums, arity, prec, bigFloatDiv, err);
+}
+
+static int exponentToU32(const BigInt *exp, uint32_t *out, CalcError *err) {
+    BigInt *abs = bigIntAbs(exp, err);
+    if (!abs) return 0;
+
+    int ok = bigIntToU32(abs, out);
+    freeBigInt(abs);
+    if (!ok) {
+        setError(err, ERR_OVERFLOW, ERR_POS_UNKNOWN);
+        return 0;
+    }
+    return 1;
+}
+
+static CalcNum *powRationalNum(const Rational *base, const BigInt *exp,
+                               CalcError *err) {
+    if (bigIntIsZero(base->p)) {
+        if (bigIntIsZero(exp)) {
+            setError(err, ERR_UNDEFINED, ERR_POS_UNKNOWN);
+            return NULL;
+        }
+        if (exp->sign < 0) {
+            setError(err, ERR_DIV_BY_ZERO, ERR_POS_UNKNOWN);
+            return NULL;
+        }
+
+        Rational *zero = rationalFromU32(0u, err);
+        return zero ? calcNumFromRational(zero, err) : NULL;
+    }
+
+    if (bigIntIsZero(exp)) {
+        Rational *one = rationalFromU32(1u, err);
+        return one ? calcNumFromRational(one, err) : NULL;
+    }
+
+    uint32_t n;
+    if (!exponentToU32(exp, &n, err)) return NULL;
+
+    BigInt *pPow = bigIntPowU32(base->p, n, CALC_POW_MAX_BITS, err);
+    if (!pPow) return NULL;
+
+    BigInt *qPow = NULL;
+    if (base->q) {
+        qPow = bigIntPowU32(base->q, n, CALC_POW_MAX_BITS, err);
+        if (!qPow) {
+            freeBigInt(pPow);
+            return NULL;
+        }
+    }
+
+    Rational *pos = rationalFrom(pPow, qPow, err);
+    freeBigInt(pPow);
+    freeBigInt(qPow);
+    if (!pos) return NULL;
+
+    if (exp->sign > 0) return calcNumFromRational(pos, err);
+
+    Rational *one = rationalFromU32(1u, err);
+    Rational *inv = one ? rationalDiv(one, pos, err) : NULL;
+    freeRational(one);
+    freeRational(pos);
+    return inv ? calcNumFromRational(inv, err) : NULL;
+}
+
+static CalcNum *powFloatNum(const BigFloat *base, const BigInt *exp,
+                            CalcError *err) {
+    if (bigFloatIsZero(base)) {
+        if (bigIntIsZero(exp)) {
+            setError(err, ERR_UNDEFINED, ERR_POS_UNKNOWN);
+            return NULL;
+        }
+        if (exp->sign < 0) {
+            setError(err, ERR_DIV_BY_ZERO, ERR_POS_UNKNOWN);
+            return NULL;
+        }
+
+        BigFloat *zero = bigFloatFromI32(0, base->prec, err);
+        return zero ? calcNumFromFloat(zero, err) : NULL;
+    }
+
+    if (bigIntIsZero(exp)) {
+        BigFloat *one = bigFloatFromI32(1, base->prec, err);
+        return one ? calcNumFromFloat(one, err) : NULL;
+    }
+
+    uint32_t n;
+    if (!exponentToU32(exp, &n, err)) return NULL;
+
+    BigFloat *result = bigFloatFromI32(1, base->prec, err);
+    BigFloat *factor = cloneBigFloat(base, err);
+    if (!result || !factor) {
+        freeBigFloat(result);
+        freeBigFloat(factor);
+        return NULL;
+    }
+
+    uint32_t e = n;
+    while (e) {
+        if (e & 1u) {
+            BigFloat *t = bigFloatMul(result, factor, err);
+            freeBigFloat(result);
+            if (!t) {
+                freeBigFloat(factor);
+                return NULL;
+            }
+            result = t;
+        }
+
+        e >>= 1;
+        if (!e) break;
+
+        BigFloat *t = bigFloatMul(factor, factor, err);
+        freeBigFloat(factor);
+        if (!t) {
+            freeBigFloat(result);
+            return NULL;
+        }
+        factor = t;
+    }
+    freeBigFloat(factor);
+
+    if (exp->sign > 0) return calcNumFromFloat(result, err);
+
+    BigFloat *one = bigFloatFromI32(1, base->prec, err);
+    BigFloat *inv = one ? bigFloatDiv(one, result, err) : NULL;
+    freeBigFloat(one);
+    freeBigFloat(result);
+    return inv ? calcNumFromFloat(inv, err) : NULL;
+}
+
+CalcNum *opPow(CalcNum **nums, int arity, CalcError *err) {
+    if (!checkOperands(nums, arity, err)) return NULL;
+    if (arity != 2) {
+        setError(err, ERR_INVALID_ARITY, ERR_POS_UNKNOWN);
+        return NULL;
+    }
+
+    CalcNum *base = nums[0];
+    CalcNum *exp  = nums[1];
+
+    if (exp->kind != CALC_NUM_RATIONAL || exp->as.rational->q != NULL) {
+        setError(err, ERR_UNDEFINED, ERR_POS_UNKNOWN);
+        return NULL;
+    }
+
+    if (base->kind == CALC_NUM_RATIONAL) {
+        return powRationalNum(base->as.rational, exp->as.rational->p, err);
+    }
+    return powFloatNum(base->as.flt, exp->as.rational->p, err);
 }
 
 char *format(const CalcNum *num, CalcError *err) {

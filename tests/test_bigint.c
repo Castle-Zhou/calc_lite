@@ -570,6 +570,27 @@ static void testAnyBitBelow(void) {
     freeBigInt(x);
 }
 
+static void testToU32(void) {
+    uint32_t v = 0;
+    BigInt *x = fromStr("0");
+    CHECK(bigIntToU32(x, &v) == 1);
+    CHECK(v == 0);
+    freeBigInt(x);
+
+    x = fromStr("4294967295");
+    CHECK(bigIntToU32(x, &v) == 1);
+    CHECK(v == UINT32_MAX);
+    freeBigInt(x);
+
+    x = fromStr("4294967296");
+    CHECK(bigIntToU32(x, &v) == 0);
+    freeBigInt(x);
+
+    x = fromStr("-1");
+    CHECK(bigIntToU32(x, &v) == 0);
+    freeBigInt(x);
+}
+
 int main(void) {
     testArithmetic();
     testBigValues();
@@ -585,5 +606,6 @@ int main(void) {
     testCmp();
     testShift();
     testAnyBitBelow();
+    testToU32();
     return calcTestReport("test_bigint");
 }

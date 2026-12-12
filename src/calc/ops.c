@@ -11,6 +11,7 @@ static const OpDef opTable[] = {
     { "-",  OP_FIXITY_INFIX,  OP_ASSOC_LEFT,  1,        2,     opSub },
     { "*",  OP_FIXITY_INFIX,  OP_ASSOC_LEFT,  2,        2,     opMul },
     { "/",  OP_FIXITY_INFIX,  OP_ASSOC_LEFT,  2,        2,     opDiv },
+    { "^",  OP_FIXITY_INFIX,  OP_ASSOC_RIGHT, 4,        2,     opPow },
     { "+",  OP_FIXITY_PREFIX, OP_ASSOC_RIGHT, 3,        1,     opAdd },
     { "-",  OP_FIXITY_PREFIX, OP_ASSOC_RIGHT, 3,        1,     opSub },
 };

@@ -191,6 +191,14 @@ CompareResult bigIntCmp(const BigInt *l, const BigInt *r);
 CompareResult bigIntCmpU32(const BigInt *l, const uint32_t r);
 
 /**
+ * Read x as an unsigned 32-bit value.
+ * @param x Operand.
+ * @param out Receives the value on success; untouched on failure.
+ * @return 1 when x is non-negative and fits in uint32_t, 0 otherwise.
+ */
+int bigIntToU32(const BigInt *x, uint32_t *out);
+
+/**
  * Compare l with a signed 32-bit value.
  * @param l Left operand.
  * @param r Right operand.

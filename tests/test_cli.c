@@ -52,6 +52,10 @@ static void testSuccess(void) {
     CHECK_STR(out, "1/3\n");
     CHECK_STR(err, "");
 
+    CHECK(runCaptured("2^3", out, sizeof out, err, sizeof err) == RUN_OK);
+    CHECK_STR(out, "8\n");
+    CHECK_STR(err, "");
+
     CHECK(runCaptured("1d + 2d", out, sizeof out, err, sizeof err) == RUN_OK);
     CHECK_STR(out, "3d\n");
     CHECK_STR(err, "");
@@ -69,9 +73,9 @@ static void testInputErrors(void) {
     CHECK_STR(out, "");
     CHECK_STR(err, "error at 2: syntax error\n |\t1+\n |\t  ^\n");
 
-    CHECK(runCaptured("2^3", out, sizeof out, err, sizeof err) == RUN_INPUT_ERROR);
+    CHECK(runCaptured("2&3", out, sizeof out, err, sizeof err) == RUN_INPUT_ERROR);
     CHECK_STR(out, "");
-    CHECK_STR(err, "error at 1: invalid character\n |\t2^3\n |\t ^\n");
+    CHECK_STR(err, "error at 1: invalid character\n |\t2&3\n |\t ^\n");
 
     CHECK(runCaptured(NULL, out, sizeof out, err, sizeof err) == RUN_INPUT_ERROR);
     CHECK_STR(out, "");

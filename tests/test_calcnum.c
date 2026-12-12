@@ -160,6 +160,46 @@ static void testMixedOps(void) {
     calcNumFree(eighth);
 }
 
+static void testPow(void) {
+    CalcNum *two = makeRat("2", "1");
+    CalcNum *three = makeRat("3", "1");
+    CalcNum *args[2] = { two, three };
+
+    CalcNum *r = opPow(args, 2, NULL);
+    CHECK(r && r->kind == CALC_NUM_RATIONAL);
+    checkFormat(r, "8");
+    calcNumFree(r);
+
+    CalcNum *negTwo = makeRat("-2", "1");
+    args[1] = negTwo;
+    r = opPow(args, 2, NULL);
+    checkFormat(r, "0.25");
+    calcNumFree(r);
+
+    CalcNum *twoF = makeFloat("2", 8);
+    args[0] = twoF;
+    args[1] = three;
+    r = opPow(args, 2, NULL);
+    CHECK(r && r->kind == CALC_NUM_FLOAT);
+    checkFormat(r, "8d");
+    calcNumFree(r);
+
+    CalcNum *half = makeRat("1", "2");
+    args[0] = two;
+    args[1] = half;
+    CalcError err = { 0 };
+    r = opPow(args, 2, &err);
+    CHECK(r == NULL);
+    CHECK(err.kind == ERR_UNDEFINED);
+    calcNumFree(r);
+
+    calcNumFree(two);
+    calcNumFree(three);
+    calcNumFree(negTwo);
+    calcNumFree(twoF);
+    calcNumFree(half);
+}
+
 static void testErrors(void) {
     CalcNum *one = makeRat("1", "1");
     CalcNum *zeroF = makeFloat("0", 8);
@@ -185,6 +225,7 @@ int main(void) {
     testKinds();
     testExactOps();
     testMixedOps();
+    testPow();
     testErrors();
     return calcTestReport("test_calcnum");
 }
