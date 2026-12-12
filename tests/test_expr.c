@@ -63,6 +63,33 @@ static void checkExprPrec(const char *expr, uint32_t prec, const char *want) {
     calcNumFree(res);
 }
 
+static void checkExprPrefix(const char *expr, const char *prefix) {
+    CalcError err = { 0 };
+    CalcNum *res = calculate(expr, &err);
+
+    if (!res) {
+        fprintf(stderr, "  \"%s\": unexpected error %s\n", expr,
+                calcErrorStr(err.kind));
+        CHECK(0);
+        return;
+    }
+
+    char *got = format(res, &err);
+    CHECK(got != NULL);
+    if (got) {
+        size_t len = strlen(got);
+        if (strncmp(got, prefix, strlen(prefix)) != 0 ||
+            len == 0 || got[len - 1] != 'd') {
+            fprintf(stderr, "  \"%s\" = %s, want prefix %s...d\n", expr, got,
+                    prefix);
+            CHECK(0);
+        }
+    }
+
+    free(got);
+    calcNumFree(res);
+}
+
 static void testIntegers(void) {
     checkExpr("0", "0");
     checkExpr("1", "1");
@@ -145,6 +172,8 @@ static void testFloats(void) {
     checkExprPrec("1d+1", 8, "2d");
     checkExprPrec("1.5d*2", 8, "3d");
     checkExprPrec("1e-1d", 8, "0.1d");
+    checkExprPrec("2d^(1/2)", 8, "1.414d");
+    checkExprPrec("4d^(1/2)", 8, "2d");
 }
 
 static void testPrecisionErrors(void) {
@@ -195,9 +224,15 @@ static void testPowers(void) {
 
     checkExprError("0^0", ERR_UNDEFINED);
     checkExprError("0^-1", ERR_DIV_BY_ZERO);
-    checkExprError("2^(1/2)", ERR_UNDEFINED);
     checkExprError("(-4)^(1/2)", ERR_UNDEFINED);
     checkExprError("0^(-1/2)", ERR_DIV_BY_ZERO);
+
+    checkExprPrefix("2^(1/2)", "1.4142135623730950");
+    checkExprPrefix("2^(1/3)", "1.2599210498948731");
+    checkExprPrefix("2^(-1/2)", "0.7071067811865475");
+    checkExprPrefix("2^(3/2)", "2.8284271247461900");
+    checkExprPrefix("(-2)^(1/3)", "-1.2599210498948731");
+    checkExprPrefix("(-2)^(2/3)", "1.5874010519681994");
 }
 
 static void testNullError(void) {

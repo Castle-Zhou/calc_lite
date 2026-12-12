@@ -842,6 +842,110 @@ static void testRoundReference(void) {
     }
 }
 
+static void testRoot(void) {
+    BigFloat *x = fromI32(4, 8);
+    BigFloat *r = bigFloatRoot(x, 2, 8, NULL);
+    checkFields(r, 1, 8, -6, "128");
+    checkStr(r, "2");
+    freeBigFloat(r);
+    freeBigFloat(x);
+
+    x = fromFraction("1", "4", 8);
+    r = bigFloatRoot(x, 2, 8, NULL);
+    checkFields(r, 1, 8, -8, "128");
+    checkStr(r, "0.5");
+    freeBigFloat(r);
+    freeBigFloat(x);
+
+    x = fromI32(8, 8);
+    r = bigFloatRoot(x, 3, 8, NULL);
+    checkFields(r, 1, 8, -6, "128");
+    checkStr(r, "2");
+    freeBigFloat(r);
+    freeBigFloat(x);
+
+    x = fromI32(27, 8);
+    r = bigFloatRoot(x, 3, 8, NULL);
+    checkFields(r, 1, 8, -6, "192");
+    checkStr(r, "3");
+    freeBigFloat(r);
+    freeBigFloat(x);
+
+    x = fromI32(-8, 8);
+    r = bigFloatRoot(x, 3, 8, NULL);
+    checkStr(r, "-2");
+    freeBigFloat(r);
+    freeBigFloat(x);
+
+    x = fromI32(2, 64);
+    r = bigFloatRoot(x, 2, 8, NULL);
+    CHECK(r != NULL);
+    if (r) {
+        CHECK(r->prec == 8);
+        checkStr(r, "1.414");
+    }
+    freeBigFloat(r);
+    freeBigFloat(x);
+
+    x = fromI32(0, 8);
+    r = bigFloatRoot(x, 2, 8, NULL);
+    checkFields(r, 0, 8, 0, "0");
+    freeBigFloat(r);
+    freeBigFloat(x);
+
+    CalcError err = { 0 };
+    x = fromI32(-4, 8);
+    r = bigFloatRoot(x, 2, 8, &err);
+    CHECK(r == NULL);
+    CHECK(err.kind == ERR_UNDEFINED);
+    freeBigFloat(r);
+    freeBigFloat(x);
+
+    err = (CalcError){ 0 };
+    x = fromI32(4, 8);
+    r = bigFloatRoot(x, 0, 8, &err);
+    CHECK(r == NULL);
+    CHECK(err.kind == ERR_UNDEFINED);
+    freeBigFloat(r);
+    freeBigFloat(x);
+}
+
+static void testPowU32(void) {
+    BigFloat *x = fromI32(2, 8);
+    BigFloat *r = bigFloatPowU32(x, 3, NULL);
+    checkFields(r, 1, 8, -4, "128");
+    checkStr(r, "8");
+    freeBigFloat(r);
+
+    r = bigFloatPowU32(x, 0, NULL);
+    checkFields(r, 1, 8, -7, "128");
+    checkStr(r, "1");
+    freeBigFloat(r);
+
+    r = bigFloatPowU32(x, 1, NULL);
+    checkFields(r, 1, 8, -6, "128");
+    freeBigFloat(r);
+    freeBigFloat(x);
+
+    x = fromI32(-2, 8);
+    r = bigFloatPowU32(x, 3, NULL);
+    checkStr(r, "-8");
+    freeBigFloat(r);
+    freeBigFloat(x);
+
+    x = fromI32(0, 8);
+    r = bigFloatPowU32(x, 2, NULL);
+    checkFields(r, 0, 8, 0, "0");
+    freeBigFloat(r);
+
+    CalcError err = { 0 };
+    r = bigFloatPowU32(x, 0, &err);
+    CHECK(r == NULL);
+    CHECK(err.kind == ERR_UNDEFINED);
+    freeBigFloat(r);
+    freeBigFloat(x);
+}
+
 static void testErrors(void) {    CalcError err = { 0 };
 
     BigFloat *x = bigFloatFromI32(1, BIGFLOAT_MIN_PREC - 1, &err);
@@ -887,6 +991,8 @@ int main(void) {
     testRoundReference();
     testArithmeticAgainstRational();
     testRoundingAgainstRational();
+    testRoot();
+    testPowU32();
     testErrors();
     return calcTestReport("test_bigfloat");
 }

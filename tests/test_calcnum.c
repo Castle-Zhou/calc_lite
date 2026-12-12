@@ -36,6 +36,20 @@ static void checkFormat(const CalcNum *num, const char *want) {
     free(got);
 }
 
+static void checkFormatPrefix(const CalcNum *num, const char *prefix) {
+    char *got = format(num, NULL);
+    CHECK(got != NULL);
+    if (got) {
+        size_t len = strlen(got);
+        if (strncmp(got, prefix, strlen(prefix)) != 0 || len == 0 ||
+            got[len - 1] != 'd') {
+            fprintf(stderr, "got \"%s\", want prefix \"%s\"...d\n", got, prefix);
+            CHECK(0);
+        }
+    }
+    free(got);
+}
+
 static void testKinds(void) {
     CalcNum *r = makeRat("1", "2");
     CHECK(r && r->kind == CALC_NUM_RATIONAL);
@@ -206,6 +220,23 @@ static void testPow(void) {
     args[1] = half;
     CalcError err = { 0 };
     r = opPow(args, 2, &err);
+    CHECK(r && r->kind == CALC_NUM_FLOAT);
+    if (r) checkFormatPrefix(r, "1.4142135623730950");
+    calcNumFree(r);
+
+    CalcNum *fourF = makeFloat("4", 8);
+    args[0] = fourF;
+    args[1] = half;
+    r = opPow(args, 2, NULL);
+    CHECK(r && r->kind == CALC_NUM_FLOAT);
+    if (r) checkFormat(r, "2d");
+    calcNumFree(r);
+
+    CalcNum *negFour = makeRat("-4", "1");
+    args[0] = negFour;
+    args[1] = half;
+    err = (CalcError){ 0 };
+    r = opPow(args, 2, &err);
     CHECK(r == NULL);
     CHECK(err.kind == ERR_UNDEFINED);
     calcNumFree(r);
@@ -218,6 +249,8 @@ static void testPow(void) {
     calcNumFree(four);
     calcNumFree(eight);
     calcNumFree(third);
+    calcNumFree(fourF);
+    calcNumFree(negFour);
 }
 
 static void testErrors(void) {

@@ -35,6 +35,8 @@ static CompareResult bigFloatAbsCmp(const BigFloat *l, const BigFloat *r,
                                     CalcError *err);
 /** Render the exact finite decimal expansion of x. */
 static char *exactBigFloatToStr(const BigFloat *x, CalcError *err);
+/** Floor division of a signed value by a positive integer. */
+static int64_t floorDivInt64(int64_t a, uint32_t n);
 /** Append a signed 64-bit integer in decimal; return its length. */
 static size_t appendInt64(char *out, int64_t value);
 /** Build a decimal string from kept digits and a power of ten. */
@@ -637,6 +639,172 @@ BigFloat *bigFloatDiv(const BigFloat *l, const BigFloat *r, CalcError *err) {
 
     return floatFromRatio(l->mantissa, r->mantissa, l->sign * r->sign, exp, prec,
                           RD_NEAREST_EVEN, err);
+}
+
+BigFloat *bigFloatPowU32(const BigFloat *x, uint32_t n, CalcError *err) {
+    assert(x);
+
+    if (n == 0) {
+        if (bigFloatIsZero(x)) {
+            setError(err, ERR_UNDEFINED, ERR_POS_UNKNOWN);
+            return NULL;
+        }
+        return bigFloatFromI32(1, x->prec, err);
+    }
+    if (bigFloatIsZero(x)) {
+        return bigFloatFromI32(0, x->prec, err);
+    }
+    if (n == 1) return cloneBigFloat(x, err);
+
+    BigFloat *result = bigFloatFromI32(1, x->prec, err);
+    BigFloat *factor = cloneBigFloat(x, err);
+    if (!result || !factor) {
+        freeBigFloat(result);
+        freeBigFloat(factor);
+        return NULL;
+    }
+
+    uint32_t e = n;
+    while (e) {
+        if (e & 1u) {
+            BigFloat *t = bigFloatMul(result, factor, err);
+            freeBigFloat(result);
+            if (!t) {
+                freeBigFloat(factor);
+                return NULL;
+            }
+            result = t;
+        }
+
+        e >>= 1;
+        if (!e) break;
+
+        BigFloat *t = bigFloatMul(factor, factor, err);
+        freeBigFloat(factor);
+        if (!t) {
+            freeBigFloat(result);
+            return NULL;
+        }
+        factor = t;
+    }
+    freeBigFloat(factor);
+    return result;
+}
+
+static int64_t floorDivInt64(int64_t a, uint32_t n) {
+    int64_t q = a / (int64_t)n;
+    int64_t r = a % (int64_t)n;
+    if (r != 0 && a < 0) q--;
+    return q;
+}
+
+BigFloat *bigFloatRoot(const BigFloat *x, uint32_t n, uint32_t prec,
+                       CalcError *err) {
+    assert(x);
+
+    if (!validatePrec(prec, err)) return NULL;
+    if (n == 0) {
+        setError(err, ERR_UNDEFINED, ERR_POS_UNKNOWN);
+        return NULL;
+    }
+    if (bigFloatIsZero(x)) return bigFloatFromI32(0, prec, err);
+    if (n == 1) return bigFloatRound(x, prec, RD_NEAREST_EVEN, err);
+    if (x->sign < 0 && (n & 1u) == 0) {
+        setError(err, ERR_UNDEFINED, ERR_POS_UNKNOWN);
+        return NULL;
+    }
+
+    uint32_t work = prec + 64u;
+    if (work < prec || work > BIGFLOAT_MAX_PREC) work = BIGFLOAT_MAX_PREC;
+
+    BigFloat *mag = bigFloatAbs(x, err);
+    if (!mag) return NULL;
+
+    BigFloat *xw = bigFloatRound(mag, work, RD_NEAREST_EVEN, err);
+    freeBigFloat(mag);
+    if (!xw) return NULL;
+
+    int64_t top = xw->exp + (int64_t)xw->prec - 1;
+    int64_t q   = floorDivInt64(top, n);
+
+    BigFloat *y = bigFloatFromI32(1, work, err);
+    if (!y) {
+        freeBigFloat(xw);
+        return NULL;
+    }
+    if ((q > 0 && y->exp > INT64_MAX - q) ||
+        (q < 0 && y->exp < INT64_MIN - q)) {
+        setError(err, ERR_OVERFLOW, ERR_POS_UNKNOWN);
+        freeBigFloat(xw);
+        freeBigFloat(y);
+        return NULL;
+    }
+    y->exp += q;
+
+    BigInt   *nBig   = bigIntFromU32(n, err);
+    BigFloat *nF     = nBig ? bigFloatFromBigInt(nBig, work, err) : NULL;
+    freeBigInt(nBig);
+    BigInt   *nm1Big = bigIntFromU32(n - 1u, err);
+    BigFloat *nm1F   = nm1Big ? bigFloatFromBigInt(nm1Big, work, err) : NULL;
+    freeBigInt(nm1Big);
+
+    if (!nF || !nm1F) {
+        freeBigFloat(xw);
+        freeBigFloat(y);
+        freeBigFloat(nF);
+        freeBigFloat(nm1F);
+        return NULL;
+    }
+
+    for (int iteration = 0; iteration < 64; iteration++) {
+        BigFloat *ypow = bigFloatPowU32(y, n - 1u, err);
+        BigFloat *quot = ypow ? bigFloatDiv(xw, ypow, err) : NULL;
+        freeBigFloat(ypow);
+        if (!quot) {
+            freeBigFloat(xw);
+            freeBigFloat(y);
+            freeBigFloat(nF);
+            freeBigFloat(nm1F);
+            return NULL;
+        }
+
+        BigFloat *term = bigFloatMul(nm1F, y, err);
+        BigFloat *sum  = term ? bigFloatAdd(term, quot, err) : NULL;
+        freeBigFloat(term);
+        freeBigFloat(quot);
+        if (!sum) {
+            freeBigFloat(xw);
+            freeBigFloat(y);
+            freeBigFloat(nF);
+            freeBigFloat(nm1F);
+            return NULL;
+        }
+
+        BigFloat *next = bigFloatDiv(sum, nF, err);
+        freeBigFloat(sum);
+        if (!next) {
+            freeBigFloat(xw);
+            freeBigFloat(y);
+            freeBigFloat(nF);
+            freeBigFloat(nm1F);
+            return NULL;
+        }
+
+        CompareResult cmp = bigFloatCmp(next, y, NULL);
+        freeBigFloat(y);
+        y = next;
+        if (cmp == CMP_EQ) break;
+    }
+
+    BigFloat *res = bigFloatRound(y, prec, RD_NEAREST_EVEN, err);
+    freeBigFloat(xw);
+    freeBigFloat(y);
+    freeBigFloat(nF);
+    freeBigFloat(nm1F);
+    if (!res) return NULL;
+
+    if (x->sign < 0) res->sign = -res->sign;
+    return res;
 }
 
 BigFloat *bigFloatRound(const BigFloat *x, uint32_t prec, RoundDirection dir,

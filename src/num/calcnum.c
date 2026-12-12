@@ -43,6 +43,17 @@ static int perfectRoot(const BigInt *x, uint32_t n, BigInt **out,
 /** Raise a rational to a rational power when it stays rational. */
 static CalcNum *powRationalFraction(const Rational *base, const BigInt *m,
                                     const BigInt *nBig, CalcError *err);
+/** Add guard bits to a target precision for root iteration. */
+static uint32_t rootWorkPrec(uint32_t target);
+/** Raise a float to a signed integer exponent. */
+static BigFloat *floatPowInteger(const BigFloat *base, const BigInt *m,
+                                 CalcError *err);
+/** Approximate a rational raised to a rational power. */
+static CalcNum *powRationalApprox(const Rational *base, const BigInt *m,
+                                  const BigInt *nBig, CalcError *err);
+/** Approximate a float raised to a rational power. */
+static CalcNum *powFloatFraction(const BigFloat *base, const BigInt *m,
+                                 const BigInt *nBig, CalcError *err);
 
 // an operator needs at least one operand and every operand must be present.
 static int checkOperands(CalcNum **nums, int arity, CalcError *err) {
@@ -429,6 +440,100 @@ static int perfectRoot(const BigInt *x, uint32_t n, BigInt **out,
     return 1;
 }
 
+static uint32_t rootWorkPrec(uint32_t target) {
+    uint32_t work = target + 64u;
+    if (work < target || work > BIGFLOAT_MAX_PREC) work = BIGFLOAT_MAX_PREC;
+    return work;
+}
+
+static BigFloat *floatPowInteger(const BigFloat *base, const BigInt *m,
+                                 CalcError *err) {
+    if (bigIntIsZero(m)) {
+        return bigFloatFromI32(1, base->prec, err);
+    }
+
+    BigInt *abs = bigIntAbs(m, err);
+    if (!abs) return NULL;
+
+    uint32_t n;
+    int      fits = bigIntToU32(abs, &n);
+    freeBigInt(abs);
+    if (!fits) {
+        setError(err, ERR_OVERFLOW, ERR_POS_UNKNOWN);
+        return NULL;
+    }
+
+    BigFloat *pow = bigFloatPowU32(base, n, err);
+    if (!pow) return NULL;
+    if (m->sign > 0) return pow;
+
+    BigFloat *one = bigFloatFromI32(1, base->prec, err);
+    BigFloat *inv = one ? bigFloatDiv(one, pow, err) : NULL;
+    freeBigFloat(one);
+    freeBigFloat(pow);
+    return inv;
+}
+
+static CalcNum *powRationalApprox(const Rational *base, const BigInt *m,
+                                  const BigInt *nBig, CalcError *err) {
+    uint32_t n;
+    if (!bigIntToU32(nBig, &n)) {
+        setError(err, ERR_OVERFLOW, ERR_POS_UNKNOWN);
+        return NULL;
+    }
+
+    uint32_t target = BIGFLOAT_DEFAULT_PREC;
+    uint32_t work   = rootWorkPrec(target);
+
+    BigFloat *baseF = bigFloatFromRational(base, work, err);
+    if (!baseF) return NULL;
+
+    BigFloat *power = floatPowInteger(baseF, m, err);
+    freeBigFloat(baseF);
+    if (!power) return NULL;
+
+    BigFloat *root = bigFloatRoot(power, n, target, err);
+    freeBigFloat(power);
+    return root ? calcNumFromFloat(root, err) : NULL;
+}
+
+static CalcNum *powFloatFraction(const BigFloat *base, const BigInt *m,
+                                 const BigInt *nBig, CalcError *err) {
+    if (bigFloatIsZero(base)) {
+        if (m->sign < 0) {
+            setError(err, ERR_DIV_BY_ZERO, ERR_POS_UNKNOWN);
+            return NULL;
+        }
+
+        BigFloat *zero = bigFloatFromI32(0, base->prec, err);
+        return zero ? calcNumFromFloat(zero, err) : NULL;
+    }
+
+    uint32_t n;
+    if (!bigIntToU32(nBig, &n)) {
+        setError(err, ERR_OVERFLOW, ERR_POS_UNKNOWN);
+        return NULL;
+    }
+    if (base->sign < 0 && (n & 1u) == 0) {
+        setError(err, ERR_UNDEFINED, ERR_POS_UNKNOWN);
+        return NULL;
+    }
+
+    uint32_t target = base->prec;
+    uint32_t work   = rootWorkPrec(target);
+
+    BigFloat *baseW = bigFloatRound(base, work, RD_NEAREST_EVEN, err);
+    if (!baseW) return NULL;
+
+    BigFloat *power = floatPowInteger(baseW, m, err);
+    freeBigFloat(baseW);
+    if (!power) return NULL;
+
+    BigFloat *root = bigFloatRoot(power, n, target, err);
+    freeBigFloat(power);
+    return root ? calcNumFromFloat(root, err) : NULL;
+}
+
 static CalcNum *powRationalFraction(const Rational *base, const BigInt *m,
                                     const BigInt *nBig, CalcError *err) {
     if (bigIntIsZero(base->p)) {
@@ -493,10 +598,9 @@ static CalcNum *powRationalFraction(const Rational *base, const BigInt *m,
         return NULL;
     }
     if (!okP || !okQ) {
-        setError(err, ERR_UNDEFINED, ERR_POS_UNKNOWN);
         freeBigInt(rootP);
         freeBigInt(rootQ);
-        return NULL;
+        return powRationalApprox(base, m, nBig, err);
     }
 
     if (base->p->sign < 0) rootP->sign = -1;
@@ -533,13 +637,13 @@ CalcNum *opPow(CalcNum **nums, int arity, CalcError *err) {
         return powFloatNum(base->as.flt, exp->as.rational->p, err);
     }
 
-    if (base->kind != CALC_NUM_RATIONAL) {
-        setError(err, ERR_UNDEFINED, ERR_POS_UNKNOWN);
-        return NULL;
+    if (base->kind == CALC_NUM_RATIONAL) {
+        return powRationalFraction(base->as.rational, exp->as.rational->p,
+                                   exp->as.rational->q, err);
     }
 
-    return powRationalFraction(base->as.rational, exp->as.rational->p,
-                               exp->as.rational->q, err);
+    return powFloatFraction(base->as.flt, exp->as.rational->p,
+                            exp->as.rational->q, err);
 }
 
 char *format(const CalcNum *num, CalcError *err) {

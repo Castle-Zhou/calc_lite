@@ -172,6 +172,28 @@ BigFloat *bigFloatRound(const BigFloat *x, uint32_t prec, RoundDirection dir,
 CompareResult bigFloatCmp(const BigFloat *l, const BigFloat *r, CalcError *err);
 
 /**
+ * Compute the n-th root of x at a target precision.
+ * @param x Value whose root is wanted. A negative value is accepted only for
+ *     odd n.
+ * @param n Root degree; must be at least 1.
+ * @param prec Target number of significant bits.
+ * @param err Receives the error; may be NULL.
+ * @return A fresh value rounded to prec bits, or NULL.
+ */
+BigFloat *bigFloatRoot(const BigFloat *x, uint32_t n, uint32_t prec,
+                       CalcError *err);
+
+/**
+ * Raise x to a non-negative integer power.
+ * @param x Base.
+ * @param n Exponent; 0 is allowed for non-zero x.
+ * @param err Receives the error; may be NULL.
+ * @return A fresh value at x's precision, or NULL. 0^0 fails with
+ *     ERR_UNDEFINED.
+ */
+BigFloat *bigFloatPowU32(const BigFloat *x, uint32_t n, CalcError *err);
+
+/**
  * Format a value as the shortest decimal string that parses back to the same
  * value at the same precision.
  *
