@@ -1,48 +1,16 @@
 #include <assert.h>
-#include <stdlib.h>
-#include <string.h>
 
 #include <util/error.h>
-#include <util/str.h>
+#include <num/calcnum.h>
 #include <calc/lexer.h>
 #include <calc/ops.h>
+#include <calc/ast.h>
 #include <calc/parser.h>
 
 typedef struct Parser {
     LexerNode *tokens;
     int index;
 } Parser;
-
-static CSTNode *newCSTNode(const LexerNode *token, const OpDef *op, int arity, CalcError *err) {
-    CSTNode *node = malloc(sizeof(CSTNode));
-    if (!node) {
-        setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
-        return NULL;
-    }
-
-    node->raw = NULL;
-    if (!op) {
-        node->raw = strSliceDup(token->raw, token->raw + strlen(token->raw));
-        if (!node->raw) {
-            setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
-            free(node);
-            return NULL;
-        }
-    }
-
-    node->pos = token->pos;
-    node->op = op;
-    node->arity = arity;
-    node->children = arity ? calloc(arity, sizeof(CSTNode *)) : NULL;
-    if (arity && !node->children) {
-        free(node->raw);
-        free(node);
-        setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
-        return NULL;
-    }
-
-    return node;
-}
 
 static LexerNode *peekToken(Parser *parser) {
     return &parser->tokens[parser->index];
@@ -59,22 +27,11 @@ static void consumeToken(Parser *parser) {
 //              decide where the right operand stops
 //   unary   := prefix expr | primary
 //   primary := number | '(' expr ')'
-static CSTNode *parseExpr(Parser *parser, int minPriority, CalcError *err);
-static CSTNode *parseUnary(Parser *parser, CalcError *err);
-static CSTNode *parsePrimary(Parser *parser, CalcError *err);
+static ASTNode *parseExpr(Parser *parser, int minPriority, CalcError *err);
+static ASTNode *parseUnary(Parser *parser, CalcError *err);
+static ASTNode *parsePrimary(Parser *parser, CalcError *err);
 
-void freeCSTNode(CSTNode *node) {
-    if (!node) return;
-    for (int i = 0; i < node->arity; i++) {
-        freeCSTNode(node->children[i]);
-    }
-
-    free(node->children);
-    free(node->raw);
-    free(node);
-}
-
-CSTNode *parse(LexerNode *tokens, CalcError *err) {
+ASTNode *parse(LexerNode *tokens, CalcError *err) {
     assert(tokens);
 
     Parser parser = {
@@ -82,22 +39,22 @@ CSTNode *parse(LexerNode *tokens, CalcError *err) {
         .index  = 0,
     };
 
-    CSTNode *root = parseExpr(&parser, 0, err);
+    ASTNode *root = parseExpr(&parser, 0, err);
     if (!root) {
         return NULL;
     }
 
     if (peekToken(&parser)->type != TK_NULL) {
         setError(err, ERR_SYNTAX, peekToken(&parser)->pos);
-        freeCSTNode(root);
+        freeASTNode(root);
         return NULL;
     }
 
     return root;
 }
 
-static CSTNode *parseExpr(Parser *parser, int minPriority, CalcError *err) {
-    CSTNode *acc = parseUnary(parser, err);
+static ASTNode *parseExpr(Parser *parser, int minPriority, CalcError *err) {
+    ASTNode *acc = parseUnary(parser, err);
     if (!acc) return NULL;
 
     for (;;) {
@@ -112,29 +69,29 @@ static CSTNode *parseExpr(Parser *parser, int minPriority, CalcError *err) {
 
         // a left-associative operator requires a strictly tighter right side,
         // a right-associative one allows the same priority.
-        int         nextMin = def->assoc == OP_ASSOC_LEFT ? def->priority + 1 : def->priority;
-        CSTNode    *rhs     = parseExpr(parser, nextMin, err);
+        int      nextMin = def->assoc == OP_ASSOC_LEFT ? def->priority + 1 : def->priority;
+        ASTNode *rhs     = parseExpr(parser, nextMin, err);
         if (!rhs) {
-            freeCSTNode(acc);
+            freeASTNode(acc);
             return NULL;
         }
 
-        CSTNode *node = newCSTNode(opToken, def, def->arity, err);
+        ASTNode *node = newOperatorNode(def->fn, def->arity, opToken->pos, err);
         if (!node) {
-            freeCSTNode(acc);
-            freeCSTNode(rhs);
+            freeASTNode(acc);
+            freeASTNode(rhs);
             return NULL;
         }
 
-        node->children[0] = acc;
-        node->children[1] = rhs;
+        node->as.op.children[0] = acc;
+        node->as.op.children[1] = rhs;
         acc = node;
     }
 
     return acc;
 }
 
-static CSTNode *parseUnary(Parser *parser, CalcError *err) {
+static ASTNode *parseUnary(Parser *parser, CalcError *err) {
     LexerNode *token = peekToken(parser);
     if (token->type != TK_OPERATOR) {
         return parsePrimary(parser, err);
@@ -148,25 +105,34 @@ static CSTNode *parseUnary(Parser *parser, CalcError *err) {
 
     consumeToken(parser);
 
-    CSTNode *operand = parseExpr(parser, def->priority, err);
+    ASTNode *operand = parseExpr(parser, def->priority, err);
     if (!operand) return NULL;
 
-    CSTNode *node = newCSTNode(token, def, def->arity, err);
+    ASTNode *node = newOperatorNode(def->fn, def->arity, token->pos, err);
     if (!node) {
-        freeCSTNode(operand);
+        freeASTNode(operand);
         return NULL;
     }
 
-    node->children[0] = operand;
+    node->as.op.children[0] = operand;
     return node;
 }
 
-static CSTNode *parsePrimary(Parser *parser, CalcError *err) {
+static ASTNode *parsePrimary(Parser *parser, CalcError *err) {
     LexerNode *token = peekToken(parser);
 
     if (token->type == TK_NUMBER) {
-        CSTNode *node = newCSTNode(token, NULL, 0, err);
+        CalcNum *num = parseFromStr(token->raw, err);
+        if (!num) {
+            if (err) {
+                setError(err, err->kind, token->pos);
+            }
+            return NULL;
+        }
+
+        ASTNode *node = newNumberNode(num, token->pos, err);
         if (!node) {
+            calcNumFree(num);
             return NULL;
         }
 
@@ -175,14 +141,14 @@ static CSTNode *parsePrimary(Parser *parser, CalcError *err) {
     } else if (token->type == TK_LBRACKET) {
         consumeToken(parser);
 
-        CSTNode *exprNode = parseExpr(parser, 0, err);
+        ASTNode *exprNode = parseExpr(parser, 0, err);
         if (!exprNode) {
             return NULL;
         }
 
         if (peekToken(parser)->type != TK_RBRACKET) {
             setError(err, ERR_SYNTAX, peekToken(parser)->pos);
-            freeCSTNode(exprNode);
+            freeASTNode(exprNode);
             return NULL;
         }
 

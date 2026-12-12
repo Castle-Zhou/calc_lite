@@ -4,46 +4,70 @@
 #include <util/error.h>
 #include <num/calcnum.h>
 #include <calc/ops.h>
-#include <calc/parser.h>
 
+/**
+ * Kind of an abstract syntax tree node.
+ */
+typedef enum ASTKind {
+    AST_NUMBER,
+    AST_OPERATOR,
+} ASTKind;
+
+/**
+ * Node of an abstract syntax tree.
+ *
+ * A number node is a leaf holding a value; an operator node holds an operator
+ * function and its operands.
+ */
 typedef struct ASTNode {
-    /**
-     * Payload of the node: a value for an atom, an operator function for an
-     * operator.
-     */
-    union {
-        CalcNum *num;
-        OpFn     op;
-    } as;
-    /**
-     * Number of children; 0 marks an atom, greater than 0 an operator.
-     */
-    int arity;
-    /** Child nodes; the array has arity elements. */
-    struct ASTNode **children;
+    ASTKind kind;
     /** Position of the token in the source expression. */
     int pos;
+    union {
+        /** Value of an AST_NUMBER node. */
+        CalcNum *num;
+        struct {
+            /** Function that evaluates the operator. */
+            OpFn fn;
+            /** Number of operands; always greater than zero. */
+            int arity;
+            /** Operand nodes; the array has arity elements. */
+            struct ASTNode **children;
+        } op;
+    } as;
 } ASTNode;
 
 /**
- * Convert a CST into an AST, parsing every atom into a value.
- * @param cstNode Root of the CST; it stays owned by the caller.
+ * Create a number node.
+ * @param num Value the node takes ownership of; must not be NULL.
+ * @param pos Position of the literal in the source expression.
  * @param err Receives the error; may be NULL.
- * @return The root node, or NULL.
+ * @return The new node, or NULL with ERR_OUT_OF_MEMORY. On failure the caller
+ *     still owns num.
  */
-ASTNode *buildAST(CSTNode *cstNode, CalcError *err);
+ASTNode *newNumberNode(CalcNum *num, int pos, CalcError *err);
+
+/**
+ * Create an operator node with empty operand slots.
+ * @param fn Function that evaluates the operator.
+ * @param arity Number of operands; must be greater than zero.
+ * @param pos Position of the operator in the source expression.
+ * @param err Receives the error; may be NULL.
+ * @return The new node, or NULL with ERR_OUT_OF_MEMORY.
+ */
+ASTNode *newOperatorNode(OpFn fn, int arity, int pos, CalcError *err);
 
 /**
  * Evaluate an AST subtree.
- * @param curr Root of the subtree.
+ * @param node Root of the subtree; must not be NULL.
  * @param err Receives the error; may be NULL.
  * @return A fresh value, or NULL.
  */
-CalcNum *evaluate(ASTNode *curr, CalcError *err);
+CalcNum *evaluate(const ASTNode *node, CalcError *err);
 
 /**
- * Free an AST subtree and the values it holds.
- * @param node Root of the subtree; NULL is ignored.
+ * Free an AST and the values it holds.
+ * @param node Root of the AST; NULL is ignored.
  */
 void freeASTNode(ASTNode *node);
 

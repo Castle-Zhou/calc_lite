@@ -3,63 +3,66 @@
 
 #include <util/error.h>
 #include <num/calcnum.h>
-#include <calc/parser.h>
 #include <calc/ast.h>
 
-static ASTNode *newAtomNode(CalcNum *num, int pos, CalcError *err);
-static ASTNode *newOpNode(OpFn fn, int arity, int pos, CalcError *err);
+ASTNode *newNumberNode(CalcNum *num, int pos, CalcError *err) {
+    assert(num);
 
-ASTNode *buildAST(CSTNode *cstNode, CalcError *err) {
-    assert(cstNode);
-
-    if (cstNode->arity == 0) {
-        CalcNum *num = parseFromStr(cstNode->raw, err);
-        if (!num) {
-            setError(err, err->kind, cstNode->pos);
-            return NULL;
-        }
-
-        ASTNode *node = newAtomNode(num, cstNode->pos, err);
-        if (!node) {
-            calcNumFree(num);
-            setError(err, ERR_SYNTAX, cstNode->pos);
-            return NULL;
-        }
-
-        return node;
-    } else {
-        assert(cstNode->op);
-        ASTNode *node = newOpNode(cstNode->op->fn, cstNode->arity, cstNode->pos, err);
-        if (!node) {
-            return NULL;
-        }
-
-        for (int i = 0; i < cstNode->arity; i++) {
-            node->children[i] = buildAST(cstNode->children[i], err);
-            if (!node->children[i]) {
-                freeASTNode(node);
-                return NULL;
-            }
-        }
-
-        return node;
+    ASTNode *node = malloc(sizeof(ASTNode));
+    if (!node) {
+        setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
+        return NULL;
     }
+
+    node->kind = AST_NUMBER;
+    node->pos = pos;
+    node->as.num = num;
+    return node;
 }
 
-CalcNum *evaluate(ASTNode *curr, CalcError *err) {
+ASTNode *newOperatorNode(OpFn fn, int arity, int pos, CalcError *err) {
+    assert(fn);
+    assert(arity > 0);
+
+    ASTNode *node = malloc(sizeof(ASTNode));
+    if (!node) {
+        setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
+        return NULL;
+    }
+
+    ASTNode **children = calloc((size_t)arity, sizeof(ASTNode *));
+    if (!children) {
+        free(node);
+        setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
+        return NULL;
+    }
+
+    node->kind = AST_OPERATOR;
+    node->pos = pos;
+    node->as.op.fn = fn;
+    node->as.op.arity = arity;
+    node->as.op.children = children;
+    return node;
+}
+
+CalcNum *evaluate(const ASTNode *curr, CalcError *err) {
     assert(curr);
 
-    if (curr->arity == 0) {
+    switch (curr->kind) {
+    case AST_NUMBER:
         return calcNumClone(curr->as.num, err);
-    } else {
-        CalcNum **nums = malloc(curr->arity * sizeof(CalcNum *));
+
+    case AST_OPERATOR: {
+        int arity = curr->as.op.arity;
+
+        CalcNum **nums = malloc((size_t)arity * sizeof(CalcNum *));
         if (!nums) {
             setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
             return NULL;
         }
 
-        for (int i = 0; i < curr->arity; i++) {
-            nums[i] = evaluate(curr->children[i], err);
+        for (int i = 0; i < arity; i++) {
+            nums[i] = evaluate(curr->as.op.children[i], err);
             if (!nums[i]) {
                 for (int j = 0; j < i; j++) {
                     calcNumFree(nums[j]);
@@ -69,65 +72,36 @@ CalcNum *evaluate(ASTNode *curr, CalcError *err) {
             }
         }
 
-        CalcNum *res = curr->as.op(nums, curr->arity, err);
-        if (!res) {
+        CalcNum *res = curr->as.op.fn(nums, arity, err);
+        if (!res && err) {
             setError(err, err->kind, curr->pos);
         }
 
-        for (int i = 0; i < curr->arity; i++) {
+        for (int i = 0; i < arity; i++) {
             calcNumFree(nums[i]);
         }
         free(nums);
         return res;
     }
-}
-
-static ASTNode *newAtomNode(CalcNum *num, int pos, CalcError *err) {
-    ASTNode *n = malloc(sizeof(ASTNode));
-    if (!n) {
-        setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
-        return NULL;
     }
 
-    n->arity = 0;
-    n->as.num = num;
-    n->children = NULL;
-    n->pos = pos;
-    return n;
-}
-
-static ASTNode *newOpNode(OpFn fn, int arity, int pos, CalcError *err) {
-    assert(arity > 0);
-
-    ASTNode *n = malloc(sizeof(ASTNode));
-    if (!n) {
-        setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
-        return NULL;
-    }
-
-    n->children = calloc(arity, sizeof(ASTNode *));
-    if (!n->children) {
-        setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
-        free(n);
-        return NULL;
-    }
-
-    n->arity = arity;
-    n->as.op = fn;
-    n->pos = pos;
-    return n;
+    return NULL;
 }
 
 void freeASTNode(ASTNode *node) {
     if (!node) return;
 
-    for (int i = 0; i < node->arity; i++) {
-        freeASTNode(node->children[i]);
-    }
-    free(node->children);
-
-    if (node->arity == 0) {
+    switch (node->kind) {
+    case AST_NUMBER:
         calcNumFree(node->as.num);
+        break;
+
+    case AST_OPERATOR:
+        for (int i = 0; i < node->as.op.arity; i++) {
+            freeASTNode(node->as.op.children[i]);
+        }
+        free(node->as.op.children);
+        break;
     }
 
     free(node);

@@ -107,6 +107,21 @@ static void testErrors(void) {
     checkExprError("", ERR_SYNTAX);
 }
 
+static void testNullError(void) {
+    // the error slot is optional; failing paths must not touch it.
+    CalcNum *res = calculate("1/0", NULL);
+    CHECK(res == NULL);
+    if (res) calcNumFree(res);
+
+    res = calculate("1/0+", NULL);
+    CHECK(res == NULL);
+    if (res) calcNumFree(res);
+
+    res = calculate("1+2", NULL);
+    CHECK(res != NULL);
+    if (res) calcNumFree(res);
+}
+
 static void testOwnership(void) {
     // the same expression many times, so a leak or a double free shows up
     for (int i = 0; i < 200; i++) {
@@ -163,6 +178,7 @@ int main(void) {
     testDecimals();
     testErrors();
     testErrorClasses();
+    testNullError();
     testOwnership();
     return calcTestReport("test_expr");
 }

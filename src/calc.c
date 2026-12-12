@@ -22,14 +22,8 @@ CalcNum *calculate(const char *expr, CalcError *err) {
         return NULL;
     }
 
-    CSTNode *cstHead = parse(lexNodes, err);
+    ASTNode *astHead = parse(lexNodes, err);
     freeLexerNode(lexNodes);
-    if (!cstHead) {
-        return NULL;
-    }
-
-    ASTNode *astHead = buildAST(cstHead, err);
-    freeCSTNode(cstHead);
     if (!astHead) {
         return NULL;
     }
