@@ -127,7 +127,7 @@ ASTNode *parseWithPrec(LexerNode *tokens, uint32_t floatPrec, CalcError *err) {
 static ASTNode *parseNumber(Parser *parser, CalcError *err) {
     LexerNode *token = parserConsume(parser);
 
-    CalcNum *num = parseFromStr(token->raw, err);
+    CalcNum *num = parseFromStr(token->lexeme, err);
     if (!num) {
         if (err) {
             setError(err, err->kind, token->pos);
@@ -147,7 +147,7 @@ static ASTNode *parseNumber(Parser *parser, CalcError *err) {
 static ASTNode *parseFloat(Parser *parser, CalcError *err) {
     LexerNode *token = parserConsume(parser);
 
-    CalcNum *num = parseFloatFromStr(token->raw, parser->floatPrec, err);
+    CalcNum *num = parseFloatFromStr(token->lexeme, parser->floatPrec, err);
     if (!num) {
         if (err) {
             setError(err, err->kind, token->pos);
@@ -215,7 +215,7 @@ static ASTNode *parsePrefix(Parser *parser, CalcError *err) {
         return parseParenthesized(parser, err);
 
     case TK_OPERATOR: {
-        const OpDef *def = opsFind(token->raw, OP_FIXITY_PREFIX);
+        const OpDef *def = opsFind(token->lexeme, OP_FIXITY_PREFIX);
         if (def) {
             return parsePrefixOperator(parser, def, err);
         }
@@ -240,7 +240,7 @@ static ASTNode *parseExpression(Parser *parser, int minPower, CalcError *err) {
         LexerNode *opToken = parserPeek(parser);
         if (opToken->type != TK_OPERATOR) break;
 
-        const OpDef *def = opsFind(opToken->raw, OP_FIXITY_INFIX);
+        const OpDef *def = opsFind(opToken->lexeme, OP_FIXITY_INFIX);
         if (!def || infixLeftPower(def) < minPower) break;
         assert(def->arity == 2);
 

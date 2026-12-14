@@ -180,13 +180,13 @@ static void testFloatTokens(void) {
     CHECK(tokens != NULL);
     if (tokens) {
         CHECK(tokens[0].type == TK_FLOAT);
-        CHECK_STR(tokens[0].raw, "1");
+        CHECK_STR(tokens[0].lexeme, "1");
         CHECK(tokens[1].type == TK_NUMBER);
-        CHECK_STR(tokens[1].raw, "2");
+        CHECK_STR(tokens[1].lexeme, "2");
         CHECK(tokens[2].type == TK_FLOAT);
-        CHECK_STR(tokens[2].raw, "3e2");
+        CHECK_STR(tokens[2].lexeme, "3e2");
         CHECK(tokens[3].type == TK_FLOAT);
-        CHECK_STR(tokens[3].raw, "1.5e-2");
+        CHECK_STR(tokens[3].lexeme, "1.5e-2");
         CHECK(tokens[4].type == TK_NULL);
     }
     freeLexerNode(tokens);

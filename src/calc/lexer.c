@@ -9,7 +9,7 @@
 
 #define CALC_MAX_TOKENS 2048
 
-/** Scan a number or float literal; the raw text excludes a trailing 'd'. */
+/** Scan a number or float literal; the lexeme excludes a trailing 'd'. */
 static int scanNumber(const char *expr, const char **pp, LexerNode *node,
                       CalcError *err);
 
@@ -61,12 +61,12 @@ static int scanNumber(const char *expr, const char **pp, LexerNode *node,
 
     node->pos  = start - expr;
     node->type = isFloat ? TK_FLOAT : TK_NUMBER;
-    node->raw  = malloc((size_t)(numEnd - start) + 1);
-    if (!node->raw) {
+    node->lexeme  = malloc((size_t)(numEnd - start) + 1);
+    if (!node->lexeme) {
         setError(err, ERR_OUT_OF_MEMORY, ERR_POS_NONE);
         return 0;
     }
-    strSliceCpy(start, numEnd, node->raw);
+    strSliceCpy(start, numEnd, node->lexeme);
 
     *pp = p;
     return 1;
@@ -104,9 +104,9 @@ LexerNode *lex(const char *expr, CalcError *err) {
             LexerNode node;
             node.pos = p - expr;
             node.type = *p == '(' ? TK_LBRACKET : TK_RBRACKET;
-            node.raw = malloc(2 * sizeof(char));
-            if (!node.raw) goto memfail;
-            strSliceCpy(p, p + 1, node.raw);
+            node.lexeme = malloc(2 * sizeof(char));
+            if (!node.lexeme) goto memfail;
+            strSliceCpy(p, p + 1, node.lexeme);
 
             p++;
             nodes[length++] = node;
@@ -123,9 +123,9 @@ LexerNode *lex(const char *expr, CalcError *err) {
             LexerNode node;
             node.pos = p - expr;
             node.type = TK_OPERATOR;
-            node.raw = malloc((len + 1) * sizeof(char));
-            if (!node.raw) goto memfail;
-            strSliceCpy(p, p + len, node.raw);
+            node.lexeme = malloc((len + 1) * sizeof(char));
+            if (!node.lexeme) goto memfail;
+            strSliceCpy(p, p + len, node.lexeme);
 
             p += len;
             nodes[length++] = node;
@@ -150,13 +150,13 @@ LexerNode *lex(const char *expr, CalcError *err) {
 
     fail_cleanup:
         for (int i = 0; i < length; i++) {
-            free(nodes[i].raw);
+            free(nodes[i].lexeme);
         }
         free(nodes);
         return NULL;
     }
 
-    LexerNode end = { .pos = p - expr, .raw = NULL, .type = TK_NULL };
+    LexerNode end = { .pos = p - expr, .lexeme = NULL, .type = TK_NULL };
     nodes[length++] = end;
     return nodes;
 }
@@ -165,7 +165,7 @@ void freeLexerNode(LexerNode *nodes) {
     if (!nodes) return;
 
     for (LexerNode *p = nodes; p->type != TK_NULL; p++) {
-        free(p->raw);
+        free(p->lexeme);
     }
     free(nodes);
 }

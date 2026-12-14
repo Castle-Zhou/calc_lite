@@ -14,7 +14,7 @@ typedef enum TokenType {
 } TokenType;
 
 typedef struct LexerNode {
-    char *raw;
+    char *lexeme;
     int pos;
     TokenType type;
 } LexerNode;
@@ -26,7 +26,7 @@ typedef struct LexerNode {
  * @return A heap-allocated token array terminated by a TK_NULL node, or NULL.
  *     An unknown character fails with ERR_INVALID_CHARACTER, a lone '.' with
  *     ERR_SYNTAX and exceeding the token limit with ERR_TOO_LONG. A float
- *     token's raw text excludes the trailing 'd' and is suitable for
+ *     token's lexeme excludes the trailing 'd' and is suitable for
  *     bigFloatFromStr.
  */
 LexerNode *lex(const char *expr, CalcError *err);
