@@ -30,6 +30,7 @@ add_library(calc_core STATIC
     src/calc/lexer.c
     src/calc/parser.c
     src/calc/ast.c
+    src/calc/eval.c
     src/calc/ops.c
     src/calc.c
 )

@@ -78,14 +78,6 @@ ASTNode *newNumberNode(CalcNum *num, int pos, CalcError *err);
 ASTNode *newOpNode(OpFn fn, int arity, int pos, CalcError *err);
 
 /**
- * Evaluate an AST subtree.
- * @param node Root of the subtree; must not be NULL.
- * @param err Receives the error; may be NULL.
- * @return A fresh value, or NULL.
- */
-CalcNum *evaluate(const ASTNode *node, CalcError *err);
-
-/**
  * Free an AST and the values it holds.
  * @param node Root of the AST; NULL is ignored.
  */

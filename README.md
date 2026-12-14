@@ -137,7 +137,7 @@ cc -I"$HOME/.local/include/calc_lite" app.c \
 src/
   calc.c calc.h      求值流水线入口
   cli.c cli.h        命令行输出，runOnce 在这里
-  calc/              lexer、parser、AST、运算符表
+  calc/              lexer、parser、AST、eval、运算符表
   num/               bigint、rational、bigfloat、calcnum
   util/              错误与字符串工具
 tests/               单元测试

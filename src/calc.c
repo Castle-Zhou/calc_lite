@@ -5,6 +5,7 @@
 #include <calc/lexer.h>
 #include <calc/parser.h>
 #include <calc/ast.h>
+#include <calc/eval.h>
 #include <calc.h>
 
 CalcNum *calculate(const char *expr, CalcError *err) {
