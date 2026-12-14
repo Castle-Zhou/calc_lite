@@ -54,24 +54,6 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
     endforeach()
 endif()
 
-# Single-file reference implementation, not built by default:
-#   cmake --build build --target calc_single
-add_executable(calc_single EXCLUDE_FROM_ALL calc_single.c)
-if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
-    target_compile_options(calc_single PRIVATE -Wall -Wextra)
-endif()
-if(NOT WIN32)
-    target_link_libraries(calc_single PRIVATE m)
-endif()
-
-add_executable(calc_lite EXCLUDE_FROM_ALL calc_lite.c)
-if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
-    target_compile_options(calc_lite PRIVATE -Wall -Wextra)
-endif()
-if(NOT WIN32)
-    target_link_libraries(calc_lite PRIVATE m)
-endif()
-
 # Tests: cmake --build build --target check  (or ctest --test-dir build)
 enable_testing()
 

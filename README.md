@@ -141,10 +141,6 @@ src/
   num/               bigint、rational、bigfloat、calcnum
   util/              错误与字符串工具
 tests/               单元测试
-calc_single.c        单文件参考实现，默认不构建
-calc_lite.c          单文件参考实现，默认不构建
 ```
-
-单文件版本可以单独构建，例如 `cmake --build build --target calc_single`。
 
 `num/bigfloat.c` 提供独立的二进制高精度浮点数 `BigFloat`，支持四则运算、解析和格式化，目前尚未接入表达式求值。
