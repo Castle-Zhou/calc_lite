@@ -13,29 +13,49 @@ typedef enum ASTKind {
     AST_KIND_OPERATOR,
 } ASTKind;
 
+typedef struct ASTNode ASTNode;
+
+/**
+ * Payload of an AST_KIND_NUMBER node.
+ */
+typedef struct ASTNumberData {
+    /** Literal value; non-NULL and owned by the node. */
+    CalcNum *num;
+} ASTNumberData;
+
+/**
+ * Payload of an AST_KIND_OPERATOR node.
+ */
+typedef struct ASTOperatorData {
+    /** Function that evaluates the operator. */
+    OpFn fn;
+    /** Number of operands; always greater than zero. */
+    int arity;
+    /** Operand nodes; the array has arity elements. */
+    ASTNode **children;
+} ASTOperatorData;
+
+/**
+ * Payload of an AST node.
+ *
+ * ASTNode.kind selects the active union member: AST_KIND_NUMBER uses number,
+ * AST_KIND_OPERATOR uses op.
+ */
+typedef union ASTPayload {
+    ASTNumberData number;
+    ASTOperatorData op;
+} ASTPayload;
+
 /**
  * Node of an abstract syntax tree.
- *
- * A number node is a leaf holding a value; an operator node holds an operator
- * function and its operands.
  */
-typedef struct ASTNode {
+struct ASTNode {
     ASTKind kind;
     /** Position of the token in the source expression. */
     int pos;
-    union {
-        /** Value of an AST_KIND_NUMBER node. */
-        CalcNum *num;
-        struct {
-            /** Function that evaluates the operator. */
-            OpFn fn;
-            /** Number of operands; always greater than zero. */
-            int arity;
-            /** Operand nodes; the array has arity elements. */
-            struct ASTNode **children;
-        } op;
-    } as;
-} ASTNode;
+    /** Payload selected by kind. */
+    ASTPayload payload;
+};
 
 /**
  * Create a number node.

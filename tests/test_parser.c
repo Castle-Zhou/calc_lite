@@ -32,8 +32,8 @@ static ASTNode *parseStringWithPrec(const char *s, uint32_t prec) {
 
 static ASTNode *opChild(const ASTNode *node, int index) {
     if (!node || node->kind != AST_KIND_OPERATOR) return NULL;
-    if (index < 0 || index >= node->as.op.arity) return NULL;
-    return node->as.op.children[index];
+    if (index < 0 || index >= node->payload.op.arity) return NULL;
+    return node->payload.op.children[index];
 }
 
 static void checkNumber(const ASTNode *node, const char *want) {
@@ -44,7 +44,7 @@ static void checkNumber(const ASTNode *node, const char *want) {
     if (node->kind != AST_KIND_NUMBER) return;
 
     CalcError err = { 0 };
-    char *got = format(node->as.num, &err);
+    char *got = format(node->payload.number.num, &err);
     CHECK_STR(got, want);
     free(got);
 }
@@ -56,8 +56,8 @@ static void checkOperator(const ASTNode *node, OpFn fn, int arity) {
     CHECK(node->kind == AST_KIND_OPERATOR);
     if (node->kind != AST_KIND_OPERATOR) return;
 
-    CHECK(node->as.op.fn == fn);
-    CHECK(node->as.op.arity == arity);
+    CHECK(node->payload.op.fn == fn);
+    CHECK(node->payload.op.arity == arity);
 }
 
 static void checkParseError(const char *s, int pos) {
@@ -145,7 +145,7 @@ static void testPrefix(void) {
 static void testFloatLiterals(void) {
     ASTNode *root = parseStringWithPrec("1d", 8);
     checkNumber(root, "1d");
-    if (root) CHECK(root->as.num->kind == CALC_NUM_FLOAT);
+    if (root) CHECK(root->payload.number.num->kind == CALC_NUM_FLOAT);
     freeASTNode(root);
 
     root = parseStringWithPrec("1.5d", 8);
@@ -160,8 +160,8 @@ static void testFloatLiterals(void) {
     checkOperator(root, opAdd, 2);
     checkNumber(opChild(root, 0), "1");
     checkNumber(opChild(root, 1), "2d");
-    if (opChild(root, 0)) CHECK(opChild(root, 0)->as.num->kind == CALC_NUM_RATIONAL);
-    if (opChild(root, 1)) CHECK(opChild(root, 1)->as.num->kind == CALC_NUM_FLOAT);
+    if (opChild(root, 0)) CHECK(opChild(root, 0)->payload.number.num->kind == CALC_NUM_RATIONAL);
+    if (opChild(root, 1)) CHECK(opChild(root, 1)->payload.number.num->kind == CALC_NUM_FLOAT);
     freeASTNode(root);
 }
 

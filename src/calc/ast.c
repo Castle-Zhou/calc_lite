@@ -16,7 +16,7 @@ ASTNode *newNumberNode(CalcNum *num, int pos, CalcError *err) {
 
     node->kind = AST_KIND_NUMBER;
     node->pos = pos;
-    node->as.num = num;
+    node->payload.number.num = num;
     return node;
 }
 
@@ -39,9 +39,9 @@ ASTNode *newOpNode(OpFn fn, int arity, int pos, CalcError *err) {
 
     node->kind = AST_KIND_OPERATOR;
     node->pos = pos;
-    node->as.op.fn = fn;
-    node->as.op.arity = arity;
-    node->as.op.children = children;
+    node->payload.op.fn = fn;
+    node->payload.op.arity = arity;
+    node->payload.op.children = children;
     return node;
 }
 
@@ -50,10 +50,10 @@ CalcNum *evaluate(const ASTNode *curr, CalcError *err) {
 
     switch (curr->kind) {
     case AST_KIND_NUMBER:
-        return calcNumClone(curr->as.num, err);
+        return calcNumClone(curr->payload.number.num, err);
 
     case AST_KIND_OPERATOR: {
-        int arity = curr->as.op.arity;
+        int arity = curr->payload.op.arity;
 
         CalcNum **nums = malloc((size_t)arity * sizeof(CalcNum *));
         if (!nums) {
@@ -62,7 +62,7 @@ CalcNum *evaluate(const ASTNode *curr, CalcError *err) {
         }
 
         for (int i = 0; i < arity; i++) {
-            nums[i] = evaluate(curr->as.op.children[i], err);
+            nums[i] = evaluate(curr->payload.op.children[i], err);
             if (!nums[i]) {
                 for (int j = 0; j < i; j++) {
                     calcNumFree(nums[j]);
@@ -72,7 +72,7 @@ CalcNum *evaluate(const ASTNode *curr, CalcError *err) {
             }
         }
 
-        CalcNum *res = curr->as.op.fn(nums, arity, err);
+        CalcNum *res = curr->payload.op.fn(nums, arity, err);
         if (!res && err) {
             setError(err, err->kind, curr->pos);
         }
@@ -93,14 +93,14 @@ void freeASTNode(ASTNode *node) {
 
     switch (node->kind) {
     case AST_KIND_NUMBER:
-        calcNumFree(node->as.num);
+        calcNumFree(node->payload.number.num);
         break;
 
     case AST_KIND_OPERATOR:
-        for (int i = 0; i < node->as.op.arity; i++) {
-            freeASTNode(node->as.op.children[i]);
+        for (int i = 0; i < node->payload.op.arity; i++) {
+            freeASTNode(node->payload.op.children[i]);
         }
-        free(node->as.op.children);
+        free(node->payload.op.children);
         break;
     }
 

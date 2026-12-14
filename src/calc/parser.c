@@ -197,7 +197,7 @@ static ASTNode *parsePrefixOperator(Parser *parser, const OpDef *def, CalcError 
         return NULL;
     }
 
-    node->as.op.children[0] = operand;
+    node->payload.op.children[0] = operand;
     return node;
 }
 
@@ -259,8 +259,8 @@ static ASTNode *parseExpression(Parser *parser, int minPower, CalcError *err) {
             return NULL;
         }
 
-        node->as.op.children[0] = left;
-        node->as.op.children[1] = right;
+        node->payload.op.children[0] = left;
+        node->payload.op.children[1] = right;
         left = node;
     }
 
